@@ -2,9 +2,26 @@
 
 Cityform turns a city model into a gallery of studio renders using your local Blender installation. It reads the original STL geometry. Rendering does not repair meshes, verify printability, or change the source files.
 
-## On this Mac
+## Windows
 
-1. Double-click **Launch Cityform.command**. Keep its Terminal window open while using the studio. If the studio is already running, open [Cityform](http://127.0.0.1:8742/).
+Install Python 3.9 or newer and Blender 4.5 LTS. Extract or clone the entire project into a writable folder, then double-click **Launch Cityform.bat**. Keep the console open while rendering. Press Ctrl+C to stop the server.
+
+The launcher checks for `py -3` or `python` and verifies that Blender reports version 4.5.x. It looks in `%ProgramFiles%\Blender Foundation\Blender 4.5\blender.exe`. For a portable or custom installation, set `BLENDER_PATH` to the full path of the executable. For example, run these commands in PowerShell from the project folder.
+
+```powershell
+$env:BLENDER_PATH = 'D:\Apps\Blender 4.5\blender.exe'
+& '.\Launch Cityform.bat'
+```
+
+Windows uses CPU rendering by default. Use **Import model** to load your own city files. The sample cities are local to the original Mac.
+
+## macOS
+
+Double-click **Launch Cityform.command**. Keep its Terminal window open while using the studio.
+
+## Using Cityform
+
+1. The launcher opens [Cityform](http://127.0.0.1:8742/) in your browser. You can also use that link if the studio is already running.
 2. Drop one model folder onto the page or use **Import model** to choose a folder or one or more STL files. A folder represents **one assembled city**. Pick the folder containing the parts directly. The browser accepts up to 100 STLs and 1 GB in one import.
 3. Click a thumbnail to inspect that camera. The small checkboxes control which views will export. Use the arrow keys to switch views. Zoom and drag inspect the image without changing the export.
 4. Pick a palette, edit any color square, adjust the backdrop and camera rotation, and choose a size. Previews update automatically. A first launch can take longer while Blender prepares the GPU.
