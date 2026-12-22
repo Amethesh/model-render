@@ -1,0 +1,81 @@
+# Cityform
+
+Cityform turns a city model into a gallery of studio renders using your local Blender installation. It reads the original STL geometry. Rendering does not repair meshes, verify printability, or change the source files.
+
+## On this Mac
+
+1. Double-click **Launch Cityform.command**. Keep its Terminal window open while using the studio. If the studio is already running, open [Cityform](http://127.0.0.1:8742/).
+2. Drop one model folder onto the page or use **Import model** to choose a folder or one or more STL files. A folder represents **one assembled city**. Pick the folder containing the parts directly. The browser accepts up to 100 STLs and 1 GB in one import.
+3. Click a thumbnail to inspect that camera. The small checkboxes control which views will export. Use the arrow keys to switch views. Zoom and drag inspect the image without changing the export.
+4. Pick a palette, edit any color square, adjust the backdrop and camera rotation, and choose a size. Previews update automatically. A first launch can take longer while Blender prepares the GPU.
+5. Click **Render**. Download individual PNGs or the ZIP. Every finished set is also in `exports/`. **My renders** reopens studio exports. Click the pencil beside the model name to change the export name.
+
+The local service listens only on 127.0.0.1. Close it with Control-C in its Terminal window. If the launcher is unavailable, run `python3 server.py --open` in this directory. This installation uses macOS Python 3.9+ and Blender 4.5 LTS at `/Applications/Blender.app`. You can set `BLENDER_PATH` to another Blender executable. No Python packages, remote uploads or API keys are needed.
+
+## Framed product photos
+
+Choose **Hero** with **Sunlight**, the **Chalk** background, the **Harbour** palette and a **4:5** portrait crop for the new default cover image. A large distant light casts a diagonal shadow. A translucent shade softens the top corner, and contact shading grounds the frame. The Sunlight preset also adds soft edge highlights, local contrast and fine grain in Blender.
+
+**Exposure** adjusts brightness from −1 to +1 EV in tenths of a stop. Start at 0.0 EV. If neighboring white roofs blend together, try −0.2 EV. If a dark palette needs more detail, try +0.2 EV. Release the slider to refresh the preview.
+
+**Daylight** and **Daylight left** retain the earlier lighting setups. **Studio** restores the original orthographic cameras. Controls and labels appear only in the interface. The PNGs contain no added text or branding.
+
+Turn **Black frame** on or off in Render settings. The app includes a copy of your supplied `frame.stl` in `assets/`. It fits the longest horizontal side of each city to a 200 mm span within the frame's 200.6 mm opening for the render. It raises thin tiles on a simulated backing so they stay visible. This is a presentation choice, not a physical fit test. The model and frame files remain unchanged.
+
+**Frame backing** colors the surface under the tile. For open coastal cutouts without a water mesh you can choose pale blue, such as `#7fcce7`. This surface is only visible with the frame enabled. **Water** controls the actual `water.stl` geometry, both with and without a frame.
+
+## Experimental Tabletop lighting
+
+Choose **Lighting → Tabletop** or open [the Tabletop demo](http://127.0.0.1:8742/#tabletop). It starts with a square crop, Porcelain colors and a matching backing. You can still change the palette, exposure, camera rotation, aspect ratio and frame. Tabletop uses an oak surface in place of the background color. Switching back restores your previous palette, backing and crop.
+
+* **Hero** focuses on your model. Leave **Rear tile** at **None** for a solo product photo. To show a collection, choose an imported city behind it, then optionally another in front. Import one city at a time and load the main model last.
+* **Top view** shows a single city in full. With a rear tile it crops into the two frames, especially useful at **4:5**.
+* **Close-up** focuses on the landmark with a book in the background. Try a **35°** rotation for Sagrada Família.
+* **Rear**, **Profile** and **Aerial** show only the main city.
+
+The wood grain, print layers, book and lighting are simulated. Neighboring tiles are scaled to the same width for presentation. Label these images as renders and make clear which city files your listing includes.
+
+## Preparing files
+
+Use Z-up STLs sharing the same origin and scale. Cityform fits all the parts together as a group. A single merged STL has one material. For independent colors use separate parts.
+
+| File | Material |
+| --- | --- |
+| main-building.stl | Landmark and close-up target |
+| small-building.stl | Surrounding buildings |
+| terrain.stl | Terrain |
+| roads.stl | Roads |
+| trees.stl | Trees |
+| grass.stl | Grass |
+| water.stl | Water |
+| Other STL files | Shared model material |
+
+Case, spaces and underscores are accepted. Cityform automatically excludes `boolean_cube.stl` and `frame.stl` from the city layers. Omit spare meshes and merged duplicates when importing the separate parts. With no landmark layer, detail cameras estimate a subject from the tallest vertices. Inspect the images and deselect any unhelpful angles. The colored palettes illustrate possible finishes. The Porcelain palette shows the same geometry in a single color.
+
+## A queue of cities
+
+Run the following in Terminal from this project. Each argument represents a separate model. You can drag paths from Finder into Terminal. Enter the model paths before any flags.
+
+```sh
+python3 batch.py "/path/to/city-one" "/path/to/city-two" "/path/to/city-three.stl"
+python3 batch.py "/path/to/city-one" --palette Porcelain --background Slate --rotation -45 --views hero detail plan
+python3 batch.py "/path/to/city" --style Sunlight --background Chalk --exposure -0.2 --views hero
+python3 batch.py "/path/to/city" --style Tabletop --neighbor "/path/to/rear" --neighbor "/path/to/front" --views hero detail
+python3 batch.py "/path/to/city" --no-frame --ratio 4:5 --views hero
+python3 batch.py "/path/to/city" --frame --backing '#7fcce7' --style 'Daylight left' --views hero
+python3 batch.py --help
+```
+
+The command processes models sequentially and saves each set in its own folder under `exports/`. Command-line sets are independent of the studio history.
+
+## Storage and privacy
+
+Cityform keeps imported copies, Blender logs, previews and studio history in the hidden `.work/` directory beside the launcher. Allow free disk space for these plus the exported PNGs and ZIP. With the server stopped, you can move `.work/` to the Trash to clear all local history and cached files. Finished sets in `exports/` and original STLs are separate. The starter model uses Liverpool v2 on this Mac, falling back to the Sagrada Família folder when available.
+
+## Listing the model
+
+Use a clear full view as the cover. Show the landmark up close, the entire street layout from above, and the height from the side. Describe the images as digital renders. Add real print photos to show actual surface detail, size and assembly. Include dimensions and print settings verified in your slicer. STL files do not reliably specify physical units.
+
+[CGTrader's print showcase guide](https://www.cgtrader.com/blog/how-to-showcase-your-3d-print-models-for-maximum-impact) recommends a consistent gallery that includes neutral backgrounds and several views, with real prints alongside renders. [Cults' publishing advice](https://cults3d.com/en/pages/advice-publishing-3d-file) also emphasizes evidence of a successful print. [CGTrader's publisher help](https://help.cgtrader.com/hc/en-us/articles/360015139237-How-to-publish-3D-models) explains how to put your cover first.
+
+Run the local tests with `python3 -m unittest discover -s tests -v`.

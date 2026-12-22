@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cityform · Render studio</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header><div class="bar">
+  <div class="brand"><img src="/logo.svg" alt="">Cityform</div>
+  <span class="divider"></span><span class="subtitle">Render studio</span>
+  <div class="grow"></div>
+  <button id="history" class="plain"><i data-i="history"></i>My renders</button>
+  <button id="import" class="dark"><i data-i="upload"></i>Import model</button>
+</div></header>
+<main hidden>
+  <div class="heading">
+    <h1></h1><button id="rename" class="icon" aria-label="Rename model" title="Rename model"><i data-i="pen"></i></button>
+    <span class="divider"></span><button id="files" class="plain"><i data-i="layers"></i><span></span></button>
+    <div class="grow"></div><span class="local"><b></b>Local renderer</span>
+  </div>
+  <div class="workspace">
+    <section class="gallery" aria-label="Render preview">
+      <div class="stage">
+        <div id="canvas"><img id="mainImage" draggable="false" alt="" hidden></div>
+        <div class="caption"><i data-i="camera"></i><span></span></div>
+        <div class="tools">
+          <button class="icon" id="minus" title="Zoom out" aria-label="Zoom out"><i data-i="minus"></i></button>
+          <button id="zoom" title="Reset zoom">100%</button>
+          <button class="icon" id="plus" title="Zoom in" aria-label="Zoom in"><i data-i="plus"></i></button>
+          <span class="divider"></span>
+          <button class="icon" id="expand" title="Expand preview" aria-label="Expand preview"><i data-i="expand"></i></button>
+        </div>
+        <div id="progress" role="status" hidden></div>
+      </div>
+      <div class="views"><h2>Camera views</h2><span id="count"></span><div class="grow"></div><button class="plain" id="all"></button></div>
+      <div id="strip"></div>
+    </section>
+    <aside>
+      <div class="settings"><i data-i="sliders"></i><h2>Render settings</h2><div class="grow"></div>
+        <button id="reset" class="icon" title="Restore defaults" aria-label="Restore defaults"><i data-i="reset"></i></button>
+      </div>
+      <fieldset>
+        <section class="staging">
+          <div class="labelrow">
+            <label for="frame">Black frame</label>
+            <input id="frame" type="checkbox" role="switch" checked>
+          </div>
+          <label id="mat" title="Color visible through gaps in the city tile"><span class="swatch"><input id="backing" type="color"></span>Frame backing</label>
+          <div class="labelrow"><label for="style">Lighting</label><div class="select"><select id="style"></select></div></div>
+          <div class="labelrow"><label for="exposure">Exposure</label><output id="ev" for="exposure">0.0 EV</output></div>
+          <input id="exposure" type="range" min="-1" max="1" step="0.1" value="0">
+        </section>
+        <section>
+          <label for="palette">Material palette</label>
+          <div class="select preset"><div id="paletteColors"></div><select id="palette"></select></div>
+          <div id="layers"></div>
+        </section>
+        <section class="light">
+          <div id="backdrop">
+            <div class="labelrow"><label for="custom">Background</label><span id="bgName"></span></div>
+            <div id="colors"></div>
+          </div>
+          <div id="tabletop" class="staging" hidden>
+            <div class="labelrow"><label for="rearTile">Rear tile</label><div class="select"><select id="rearTile"></select></div></div>
+            <div class="labelrow"><label for="frontTile">Front tile</label><div class="select"><select id="frontTile"></select></div></div>
+            <small>Hero shows both optional tiles on oak. Top view pairs with the rear tile. Close-up adds a book.</small>
+          </div>
+          <div class="labelrow"><label for="rotate">Camera rotation</label><output id="degrees" for="rotate">0°</output></div>
+          <input id="rotate" type="range" min="-180" max="180" step="5" value="0">
+        </section>
+        <section class="output">
+          <div><label for="ratio">Aspect ratio</label><div class="select"><select id="ratio"></select></div></div>
+          <div><label for="width">Resolution</label><div class="select"><select id="width"></select></div></div>
+        </section>
+      </fieldset>
+      <div class="actions"><button id="render" class="primary"></button><div id="summary"></div></div>
+    </aside>
+  </div>
+</main>
+<section id="empty" hidden><img src="/logo.svg" width="52" alt=""><h1>Render a city model</h1><p>Drop a model folder or STL files anywhere to begin.</p><button class="dark" id="start">Import model</button></section>
+<dialog id="modal"><div class="dialogtop"><h2></h2><button class="icon" id="dismiss" aria-label="Close"><i data-i="x"></i></button></div><div id="content"></div></dialog>
+<input type="file" id="folder" webkitdirectory multiple hidden>
+<input type="file" id="stls" accept=".stl,.STL" multiple hidden>
+<div id="drop" hidden>Drop a city folder or STL files</div>
+<div id="toast" role="alert" hidden></div>
+</body></html>
