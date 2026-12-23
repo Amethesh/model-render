@@ -31,6 +31,10 @@
     <section class="gallery" aria-label="Render preview">
       <div class="stage">
         <div id="canvas"><img id="mainImage" draggable="false" alt="" hidden></div>
+        <div id="previewPrompt" hidden>
+          <button class="primary" id="renderPreview"><i data-i="camera"></i>Render previews</button>
+          <span id="previewHint"></span>
+        </div>
         <div class="caption"><i data-i="camera"></i><span></span></div>
         <button id="saveImage" disabled><i data-i="download"></i>Download image</button>
         <div class="tools">

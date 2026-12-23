@@ -18,7 +18,7 @@ const icon = name=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stro
 document.querySelectorAll('[data-i]').forEach(el=>el.outerHTML=icon(el.dataset.i))
 const esc = s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const modal=$('#modal'), content=$('#content'), stage=$('.stage'), img=$('#mainImage')
-let cfg,model,opts,active=0,zoom=1,x=0,y=0,drag,images={},previewId,version=0,debounce,toastTimer,finalJob,busy=false,look='color'
+let cfg,model,opts,active=0,zoom=1,x=0,y=0,drag,images={},previewId,version=0,toastTimer,finalJob,busy=false,look='color'
 const show=(el,visible)=>el.hidden=!visible
 const url=(job,view)=>'/api/image/'+job.id+'/'+view
 // Color images keep the plain camera name. Clay and wireframe add a suffix.
@@ -44,17 +44,20 @@ function dialog(title,html){
 }
 $('#dismiss').onclick=()=>modal.close()
 modal.onclick=e=>{if(e.target===modal&&e.offsetX<0)modal.close()}
-let previousFinish
+const ratioKey='cityform.aspectRatio'
+let previousFinish,preferredRatio
 function finish(options){
   const {colors,backing,ratio}=options
   return {colors,backing,ratio}
 }
 function tabletopOptions(options){
-  return {...options,style:'Tabletop',colors:{...cfg.palettes.Porcelain},backing:cfg.palettes.Porcelain.model,ratio:'1:1',neighbors:[]}
+  return {...options,style:'Tabletop',colors:{...cfg.palettes.Porcelain},backing:cfg.palettes.Porcelain.model,ratio:preferredRatio||'1:1',neighbors:[]}
 }
-function loadModel(m,options=cfg.defaults){
+function loadModel(m,options=cfg.defaults,fromHistory=false){
+  stopPreview()
   previousFinish=null
   model=m;opts={exposure:0,style:'Studio',frame:false,backing:'#222225',finishes:['color'],...structuredClone(options)};images={};active=0;look=opts.finishes[0]
+  if(preferredRatio&&!fromHistory)opts.ratio=preferredRatio
   show($('main'),!!m);show($('#empty'),!m)
   if(!m)return
   cfg.tiles[m.id]??=m.name
@@ -64,7 +67,6 @@ function loadModel(m,options=cfg.defaults){
   listingSummary()
   buildStrip()
   useView(0)
-  preview(0)
 }
 function settings(){
   $('#frame').checked=opts.frame
@@ -134,10 +136,10 @@ $('#finishes').onclick=e=>{
   const {look:view,finish}=button.dataset
   const include=(id,on)=>opts.finishes=Object.keys(cfg.finishes).filter(f=>f===id?on:opts.finishes.includes(f))
   if(view){
-    // Choosing a type previews it and adds it to the next render.
+    // Switch to existing images for this type without starting Blender.
     const changed=view!==look
     look=view;include(view,true)
-    if(changed){useView(active);preview(0)}
+    if(changed){stopPreview();useView(active)}
   }else include(finish,!opts.finishes.includes(finish))
   finishes();summary()
   $('#finishes [data-'+(view?'look="'+view:'finish="'+finish)+'"]').focus()
@@ -186,7 +188,7 @@ function summary(){
   downloads()
 }
 function buildStrip(){
-  $('#strip').innerHTML=cfg.shots.map((s,i)=>'<div class="tile"><button class="thumb" data-view="'+i+'"><div><img hidden alt=""></div>'+s.label+'</button><button class="tick" aria-label="Include '+s.label+'" role="checkbox"></button></div>').join('')
+  $('#strip').innerHTML=cfg.shots.map((s,i)=>'<div class="tile"><button class="thumb" data-view="'+i+'"><div>'+icon('camera')+'<img hidden alt=""></div>'+s.label+'</button><button class="tick" aria-label="Include '+s.label+'" role="checkbox"></button></div>').join('')
   document.querySelectorAll('.tile').forEach((el,i)=>{
     el.querySelector('.thumb').onclick=()=>useView(i)
     el.querySelector('.tick').onclick=()=>{
@@ -215,6 +217,7 @@ function display(){
   const src=images[shotName(cfg.shots[active].id)]
   if(src&&img.getAttribute('src')!==src)img.src=src
   show(img,src)
+  updatePreviewPrompt()
   downloads()
 }
 function useView(i){
@@ -236,41 +239,55 @@ function setZoom(v){
   x=bound(x,stage.clientWidth);y=bound(y,stage.clientHeight)
   img.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')'
 }
+function updatePreviewPrompt(){
+  show($('#previewPrompt'),img.hidden&&!busy&&$('#progress').hidden)
+  $('#renderPreview').disabled=!cfg.blender
+  $('#previewHint').textContent=cfg.blender
+    ?cfg.shots.length+' camera views · '+cfg.finishes[look]+' · '+opts.ratio
+    :'Install Blender 4.5 to render previews'
+}
 function progress(msg){
   $('#progress').innerHTML=msg?'<span class="spinner"></span>'+esc(msg):''
   show($('#progress'),!!msg)
 }
 function stopPreview(){
-  clearTimeout(debounce);version++
+  version++
   if(previewId)api('cancel',{id:previewId}).catch(()=>{})
   previewId=null
+  progress('')
 }
-function preview(delay=350){
+function invalidatePreviews(){
   stopPreview()
-  if(!cfg.blender)return toast('Install Blender 4.5 or set BLENDER_PATH before rendering.')
-  const current=version
-  // Other render types may predate this change. The server caches them if not.
-  const names=cfg.shots.map(s=>shotName(s.id))
-  for(const name of Object.keys(images))if(!names.includes(name))delete images[name]
-  downloads()
-  progress('Updating previews')
-  debounce=setTimeout(async()=>{
-    try{
-      let job=await api('render',{model:model.id,name:model.name,options:{...opts,shots:cfg.defaults.shots,finishes:[look]},preview:true})
-      while(current===version){
-        previewId=job.id
-        for(const id of job.finished)images[id]=url(job,id)
-        display()
-        if(job.state==='done'){
-          previewId=null;progress('');break
-        }
-        if(job.state==='error'||job.state==='cancelled')throw Error(job.error||'Preview cancelled.')
-        progress('Previewing '+(job.finished.length+1)+' of '+cfg.shots.length)
-        await wait(500)
-        if(current===version)job=await api('job/'+job.id)
-      }
-    }catch(e){if(current===version){progress('');toast(e.message)}}
-  },delay)
+  images={}
+  setZoom(1)
+  display()
+}
+async function preview(){
+  if(busy||!cfg.blender)return
+  const current=++version
+  progress('Starting previews')
+  updatePreviewPrompt()
+  try{
+    const options={...opts,shots:cfg.defaults.shots,finishes:[look]}
+    let job=await api('render',{model:model.id,name:model.name,options,preview:true})
+    if(current!==version){
+      if(['queued','running'].includes(job.state))api('cancel',{id:job.id}).catch(()=>{})
+      return
+    }
+    previewId=job.id
+    while(current===version){
+      for(const id of job.finished)images[id]=url(job,id)
+      display()
+      if(job.state==='done')break
+      if(job.state==='error'||job.state==='cancelled')throw Error(job.error||'Preview cancelled.')
+      progress('Previewing '+(job.finished.length+1)+' of '+cfg.shots.length)
+      await wait(500)
+      if(current===version)job=await api('job/'+job.id)
+    }
+  }catch(e){if(current===version)toast(e.message)}
+  finally{
+    if(current===version){previewId=null;progress('');updatePreviewPrompt()}
+  }
 }
 function lock(yes){
   busy=yes
@@ -283,6 +300,8 @@ async function render(){
     return
   }
   stopPreview();lock(true);progress('Starting render')
+  if(!opts.finishes.includes(look)){look=opts.finishes[0];finishes()}
+  useView(opts.shots.includes(cfg.shots[active].id)?active:cfg.shots.findIndex(s=>opts.shots.includes(s.id)))
   try{
     let job=await api('render',{model:model.id,name:model.name,options:opts,preview:false})
     finalJob=job.id
@@ -302,7 +321,7 @@ async function render(){
   }catch(e){toast(e.message)}
   finally{
     lock(false);finalJob=null;progress('')
-    if(cfg.shots.some(s=>!images[shotName(s.id)]))preview()
+    updatePreviewPrompt()
   }
 }
 function results(job){
@@ -505,9 +524,8 @@ $('#history').onclick=async()=>{
     content.querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{
       try{
         const j=jobs[b.dataset.open],m=await api('model/'+j.model)
-        modal.close();loadModel({...m,name:j.name},j.options)
+        modal.close();loadModel({...m,name:j.name},j.options,true)
         for(const id of j.finished)images[id]=url(j,id)
-        if(cfg.shots.every(s=>images[shotName(s.id)])){stopPreview();progress('')}
         useView(cfg.shots.findIndex(s=>shotName(s.id)===j.finished[0]))
       }catch(e){modal.close();toast(e.message)}
     })
@@ -577,7 +595,7 @@ $('#rename').onclick=()=>{
   input.onkeydown=e=>{if(e.key==='Enter')$('#save').click()}
 }
 $('#files').onclick=()=>dialog('Model parts',model.files.map(f=>'<div class="row"><b class="swatch" style="background:'+opts.colors[f.role]+'"></b><div>'+esc(f.name)+'<small>'+cfg.roles[f.role]+'</small></div><small>'+(f.size/1048576).toFixed(2)+' MB</small></div>').join(''))
-$('#frame').onchange=e=>{opts.frame=e.target.checked;settings();preview(0)}
+$('#frame').onchange=e=>{opts.frame=e.target.checked;settings();invalidatePreviews()}
 $('#style').onchange=e=>{
   const style=e.target.value
   if(style==='Tabletop'){
@@ -586,30 +604,36 @@ $('#style').onchange=e=>{
   }else{
     if(opts.style==='Tabletop'){
       Object.assign(opts,previousFinish||structuredClone(finish(cfg.defaults)))
+      if(preferredRatio)opts.ratio=preferredRatio
       delete opts.neighbors
     }
     opts.style=style
   }
-  settings();preview()
+  settings();invalidatePreviews()
 }
 $('#rearTile').onchange=$('#frontTile').onchange=()=>{
   const rear=$('#rearTile').value,front=$('#frontTile').value
   opts.neighbors=rear?[rear,...(front&&front!==rear?[front]:[])]:[]
-  settings();preview()
+  settings();invalidatePreviews()
 }
-$('#backing').onchange=e=>{opts.backing=e.target.value;settings();preview()}
-$('#palette').onchange=e=>{opts.colors={...cfg.palettes[e.target.value]};settings();preview()}
-$('#layers').onchange=e=>{opts.colors[e.target.dataset.role]=e.target.value;settings();preview()}
-$('#colors').onclick=e=>{const b=e.target.closest('button');if(b){opts.background=cfg.backgrounds[b.title];background();preview()}}
-$('#colors').onchange=e=>{opts.background=e.target.value;background();preview()}
+$('#backing').onchange=e=>{opts.backing=e.target.value;settings();invalidatePreviews()}
+$('#palette').onchange=e=>{opts.colors={...cfg.palettes[e.target.value]};settings();invalidatePreviews()}
+$('#layers').onchange=e=>{opts.colors[e.target.dataset.role]=e.target.value;settings();invalidatePreviews()}
+$('#colors').onclick=e=>{const b=e.target.closest('button');if(b){opts.background=cfg.backgrounds[b.title];background();invalidatePreviews()}}
+$('#colors').onchange=e=>{opts.background=e.target.value;background();invalidatePreviews()}
 $('#exposure').oninput=showExposure
-$('#exposure').onchange=e=>{opts.exposure=Number(e.target.value);preview()}
+$('#exposure').onchange=e=>{opts.exposure=Number(e.target.value);invalidatePreviews()}
 $('#rotate').oninput=rotation
-$('#rotate').onchange=e=>{opts.rotation=Number(e.target.value);preview()}
+$('#rotate').onchange=e=>{opts.rotation=Number(e.target.value);invalidatePreviews()}
 $('#width').onchange=e=>{opts.width=Number(e.target.value);summary()}
-$('#ratio').onchange=e=>{opts.ratio=e.target.value;settings();preview()}
-$('#reset').onclick=()=>{opts=structuredClone(cfg.defaults);look=opts.finishes[0];settings();ticks();useView(0);preview(0)}
+$('#ratio').onchange=e=>{
+  preferredRatio=opts.ratio=e.target.value
+  try{localStorage.setItem(ratioKey,preferredRatio)}catch{toast('Aspect ratio saved for this tab only.')}
+  settings();invalidatePreviews()
+}
+$('#reset').onclick=()=>{previousFinish=null;opts=structuredClone(cfg.defaults);opts.ratio=preferredRatio||opts.ratio;look=opts.finishes[0];settings();ticks();useView(0);invalidatePreviews()}
 $('#all').onclick=()=>{opts.shots=opts.shots.length===cfg.shots.length?[]:[...cfg.defaults.shots];ticks()}
+$('#renderPreview').onclick=preview
 $('#render').onclick=render
 $('#minus').onclick=()=>setZoom(zoom-.25)
 $('#plus').onclick=()=>setZoom(zoom+.25)
@@ -636,6 +660,10 @@ window.onkeydown=e=>{
 }
 async function init(){
   cfg=await api('config')
+  try{
+    const ratio=localStorage.getItem(ratioKey)
+    if(cfg.ratios.includes(ratio))preferredRatio=ratio
+  }catch{}
   if(!cfg.finishes)throw Error('Cityform was updated. Close its Terminal window and open the launcher again.')
   $('#style').innerHTML=cfg.styles.map(k=>'<option>'+k+'</option>').join('')
   $('#palette').innerHTML=Object.keys(cfg.palettes).map(k=>'<option>'+k+'</option>').join('')+'<option disabled>Custom</option>'
@@ -649,7 +677,7 @@ async function init(){
     if(demo){
       const m=await api('model/'+demo.model)
       loadModel({...m,name:demo.name},{...demo.options,shots:cfg.defaults.shots})
-      images.hero=url(demo,'hero');display()
+      if(opts.ratio===demo.options.ratio){images.hero=url(demo,'hero');display()}
     }else loadModel(cfg.sample,tabletopOptions(cfg.defaults))
   }else loadModel(cfg.sample)
 }

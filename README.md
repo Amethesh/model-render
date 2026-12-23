@@ -24,8 +24,8 @@ Double-click **Launch Cityform.command**. Keep its Terminal window open while us
 1. The launcher opens [Cityform](http://127.0.0.1:8742/) in your browser. You can also use that link if the studio is already running.
 2. Drop one model folder onto the page or use **Import model** to choose a folder or one or more STL files. A folder represents **one assembled city**. Pick the folder containing the parts directly. The browser accepts up to 100 STLs and 1 GB in one import.
 3. Click a thumbnail to inspect that camera. The small checkboxes control which views will export. Use the arrow keys to switch views. Zoom and drag inspect the image without changing the export.
-4. Pick a palette, edit any color square, adjust the backdrop and camera rotation, and choose a size. Previews update automatically. A first launch can take longer while Blender prepares the GPU.
-5. Under **Render type**, click **Color**, **Clay** or **Wireframe** to preview it. This also ticks it for the next render. Untick any type you don't need. Every ticked type renders every selected view, so three types of six views make 18 images.
+4. Pick a palette, edit any color square, adjust the backdrop and camera rotation, and choose a size. Cityform remembers your chosen aspect ratio in this browser across reloads, imports, settings resets and lighting changes. Opening a saved render shows its original ratio without overwriting your preference.
+5. Under **Render type**, click **Color**, **Clay** or **Wireframe** to select it. Click **Render previews** in the image area to preview all six cameras for that type. Opening Cityform, importing a model and changing settings leave Blender idle until you request a preview or a final render. Untick any type you don't need. Every ticked type renders every selected view, so three types of six views make 18 images.
 6. Click **Render**. Use **Download ZIP** below the button for the full set, or **Download image** on the preview for the one on screen. Before you render, **Download image** saves the smaller preview. Every finished set is also in `exports/`. **My renders** reopens studio exports. Click the pencil beside the model name to change the export name.
 
 The local service listens only on 127.0.0.1. Close it with Control-C in its Terminal window. If the launcher is unavailable, run `python3 server.py --open` in this directory. This installation uses macOS Python 3.9+ and Blender 4.5 LTS at `/Applications/Blender.app`. You can set `BLENDER_PATH` to another Blender executable. No Python packages, remote uploads or API keys are needed.
@@ -34,7 +34,7 @@ The local service listens only on 127.0.0.1. Close it with Control-C in its Term
 
 Choose **Hero** with **Sunlight**, the **Chalk** background, the **Harbour** palette and a **4:5** portrait crop for the new default cover image. A large distant light casts a diagonal shadow. A translucent shade softens the top corner, and contact shading grounds the frame. The Sunlight preset also adds soft edge highlights, local contrast and fine grain in Blender.
 
-**Exposure** adjusts brightness from −1 to +1 EV in tenths of a stop. Start at 0.0 EV. If neighboring white roofs blend together, try −0.2 EV. If a dark palette needs more detail, try +0.2 EV. Release the slider to refresh the preview.
+**Exposure** adjusts brightness from −1 to +1 EV in tenths of a stop. Start at 0.0 EV. If neighboring white roofs blend together, try −0.2 EV. If a dark palette needs more detail, try +0.2 EV. Click **Render previews** to see the new exposure.
 
 **Daylight** and **Daylight left** retain the earlier lighting setups. **Studio** restores the original orthographic cameras. Controls and labels appear only in the interface. The PNGs contain no added text or branding.
 
@@ -50,7 +50,7 @@ Turn **Black frame** on or off in Render settings. The app includes a copy of yo
 
 ## Experimental Tabletop lighting
 
-Choose **Lighting → Tabletop** or open [the Tabletop demo](http://127.0.0.1:8742/#tabletop). It starts with a square crop, Porcelain colors and a matching backing. You can still change the palette, exposure, camera rotation, aspect ratio and frame. Tabletop uses an oak surface in place of the background color. Switching back restores your previous palette, backing and crop.
+Choose **Lighting → Tabletop** or open [the Tabletop demo](http://127.0.0.1:8742/#tabletop). It starts with Porcelain colors, a matching backing and your saved aspect ratio, defaulting to a square crop. You can still change the palette, exposure, camera rotation, aspect ratio and frame. Tabletop uses an oak surface in place of the background color. Switching back restores your previous palette, backing and crop.
 
 * **Hero** focuses on your model. Leave **Rear tile** at **None** for a solo product photo. To show a collection, choose an imported city behind it, then optionally another in front. Import one city at a time and load the main model last.
 * **Top view** shows a single city in full. With a rear tile it crops into the two frames, especially useful at **4:5**.
