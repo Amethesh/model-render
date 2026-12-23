@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import uuid
 
-from studio import (DEFAULTS, RATIOS, STYLES, city_file, BACKGROUNDS, EXPORTS, PALETTES, WORK, get_files,
+from studio import (DEFAULTS, FINISHES, RATIOS, STYLES, city_file, BACKGROUNDS, EXPORTS, PALETTES, WORK, get_files,
                     make_job, package, render, slug, title)
 
 
@@ -33,6 +33,8 @@ def main():
                         help='Optional Tabletop tile, first behind and then in front')
     parser.add_argument('--rotation',type=int,default=0)
     parser.add_argument('--views',nargs='+',choices=DEFAULTS['shots'],default=DEFAULTS['shots'])
+    parser.add_argument('--finishes',nargs='+',choices=FINISHES,default=DEFAULTS['finishes'],
+                        help='Render each view in color, clay and/or wireframe')
     args = parser.parse_args()
     table = args.style=='Tabletop'
     if len(args.neighbor)>2 or (args.neighbor and not table):
@@ -46,7 +48,7 @@ def main():
     ratio=args.ratio or ('1:1' if table else DEFAULTS['ratio'])
     opts = dict(DEFAULTS, colors=PALETTES[palette],background=BACKGROUNDS[args.background],
                 exposure=args.exposure,frame=args.frame,backing=backing,style=args.style,
-                width=args.width,ratio=ratio,rotation=args.rotation,shots=args.views)
+                width=args.width,ratio=ratio,rotation=args.rotation,shots=args.views,finishes=args.finishes)
     failures = 0
     WORK.mkdir(exist_ok=True)
     for path in args.models:

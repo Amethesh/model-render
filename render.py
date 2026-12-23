@@ -56,8 +56,25 @@ def material(name, color):
         bevel.samples = 4
         bevel.inputs['Radius'].default_value = .004
         mat.node_tree.links.new(bevel.outputs[0], shader.inputs['Normal'])
-    if tabletop and name not in {'Matte black','Frame backing','Backdrop'}:
+    if tabletop and name not in {'Matte black','Frame backing','Backdrop','Plain frame','Wireframe'}:
         desk.filament(mat)
+    return mat
+
+def wireframe():
+    """Draw the edges of the original STL triangles over a pale surface."""
+    mat = material('Wireframe', '#e9e8e4')
+    tree = mat.node_tree
+    shader = tree.nodes.get('Principled BSDF')
+    wire = tree.nodes.new('ShaderNodeWireframe')
+    wire.use_pixel_size = True
+    # Keep the same relative line weight in previews and full-size renders.
+    wire.inputs['Size'].default_value = job['size'][0] / 1500
+    ink = tree.nodes.new('ShaderNodeMixRGB')
+    ink.inputs[1].default_value = shader.inputs['Base Color'].default_value
+    ink.inputs[2].default_value = linear('#222225')
+    tree.links.new(wire.outputs[0], ink.inputs[0])
+    tree.links.new(ink.outputs[0], shader.inputs['Base Color'])
+    shader.inputs['Specular IOR Level'].default_value = .1
     return mat
 
 def vertices(obj):
@@ -72,6 +89,7 @@ def report(**data):
     print('CITY ' + json.dumps(data), flush=True)
 
 daylight = job.get('style','Studio') != 'Studio'
+tiles = []
 def assembly(files, primary=True, fit_width=None):
     parts = []
     for file in files:
@@ -139,7 +157,9 @@ def assembly(files, primary=True, fit_width=None):
         back.dimensions=(200.5*unit,200.5*unit,lift-.0001)
         back.data.materials.append(material('Frame backing', job['backing']))
         parts.append((surround,'frame',edge))
+        tiles.append((back,'frame'))
 
+    tiles.extend((obj,kind) for obj,kind,_ in parts)
     return parts, span*scale
 
 parts, footprint = assembly(job['files'])
@@ -346,12 +366,56 @@ elif sunlit:
     photographic_finish()
 scene.view_settings.exposure += job.get('exposure', 0)
 
+def workbench():
+    """Match Blender's Solid viewport: neutral gray, cavity shading, plain backdrop."""
+    scene.render.engine = 'BLENDER_WORKBENCH'
+    scene.render.use_compositing = False
+    scene.view_settings.view_transform = 'Standard'
+    scene.view_settings.look = 'None'
+    scene.view_settings.exposure = 0
+    scene.world.color = linear('#3b3b3b')[:3]
+    scene.display.render_aa = '16'
+    shading = scene.display.shading
+    shading.light = 'STUDIO'
+    shading.color_type = 'SINGLE'
+    shading.single_color = (.8,.8,.8)
+    shading.show_cavity = True
+    shading.cavity_type = 'BOTH'
+    shading.show_shadows = False
+    shading.show_object_outline = False
+
+photo = (scene.render.engine, scene.view_settings.view_transform, scene.view_settings.look,
+         scene.view_settings.exposure)
+city_objects = {obj for obj,_ in tiles}
+props = [obj for obj in scene.objects if obj.type == 'MESH' and obj not in city_objects]
+originals = [(obj, kind, obj.data.materials[0]) for obj,kind in tiles]
+finish = 'color'
 for shot in job["shots"]:
-    report(rendering=shot['id'])
+    report(rendering=shot['name'])
+    if shot['finish'] != finish:
+        finish = shot['finish']
+        city = surround = None
+        if finish == 'clay':
+            workbench()
+        else:
+            scene.render.engine, scene.view_settings.view_transform, scene.view_settings.look, \
+                scene.view_settings.exposure = photo
+            scene.render.use_compositing = True
+        for obj in props:
+            obj.hide_render = finish == 'clay'
+        if finish == 'wireframe':
+            # The frame's dense wood grain would fill in solid, so leave it plain.
+            city, surround = wireframe(), material('Plain frame', '#b8b3aa')
+        for obj, kind, original in originals:
+            obj.data.materials[0] = (surround if kind == 'frame' else city) or original
     if tabletop:
         setup.compose(shot)
     else:
         frame(shot)
-    scene.render.filepath = str(out / (shot['id']+'.png'))
+    if finish == 'clay':
+        # Tabletop shows its book for close-ups. Keep the clay backdrop empty.
+        for obj in props:
+            obj.hide_render = True
+    scene.render.filepath = str(out / (shot['name']+'.png'))
     bpy.ops.render.render(write_still=True)
-    report(finished=shot["id"])
+    report(finished=shot['name'])

@@ -28,6 +28,25 @@ class CityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             server.normalize(dict(opts,ratio='7:0'))
 
+    def test_finishes(self):
+        opts=server.normalize(dict(studio.DEFAULTS,shots=['plan','hero'],finishes=['wireframe','color','clay']))
+        self.assertEqual(opts['finishes'],['color','clay','wireframe'])
+        job=studio.make_job([Path('test.stl')],opts,Path('.'))
+        self.assertEqual([s['name'] for s in job['shots']],['hero','plan','hero-clay','plan-clay',
+                                                          'hero-wireframe','plan-wireframe'])
+        legacy=dict(studio.DEFAULTS)
+        legacy.pop('finishes')
+        self.assertEqual(server.normalize(legacy)['finishes'],['color'])
+        for value in [[],['glass'],'clay',None]:
+            with self.assertRaises((TypeError,ValueError)):
+                server.normalize(dict(opts,finishes=value))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            job=studio.make_job([Path('test.stl')],dict(opts,shots=['hero'],finishes=['clay']),folder)
+            (folder/'hero-clay.png').write_bytes(b'clay')
+            with zipfile.ZipFile(studio.package(job,'City',folder/'output')) as f:
+                self.assertEqual(f.namelist(),['city-01-hero-clay.png'])
+
     def test_import(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(server,'MODELS',Path(tmp)):
             def upload(names):

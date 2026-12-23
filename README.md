@@ -25,7 +25,8 @@ Double-click **Launch Cityform.command**. Keep its Terminal window open while us
 2. Drop one model folder onto the page or use **Import model** to choose a folder or one or more STL files. A folder represents **one assembled city**. Pick the folder containing the parts directly. The browser accepts up to 100 STLs and 1 GB in one import.
 3. Click a thumbnail to inspect that camera. The small checkboxes control which views will export. Use the arrow keys to switch views. Zoom and drag inspect the image without changing the export.
 4. Pick a palette, edit any color square, adjust the backdrop and camera rotation, and choose a size. Previews update automatically. A first launch can take longer while Blender prepares the GPU.
-5. Click **Render**. Download individual PNGs or the ZIP. Every finished set is also in `exports/`. **My renders** reopens studio exports. Click the pencil beside the model name to change the export name.
+5. Under **Render type**, click **Color**, **Clay** or **Wireframe** to preview it. This also ticks it for the next render. Untick any type you don't need. Every ticked type renders every selected view, so three types of six views make 18 images.
+6. Click **Render**. Use **Download ZIP** below the button for the full set, or **Download image** on the preview for the one on screen. Before you render, **Download image** saves the smaller preview. Every finished set is also in `exports/`. **My renders** reopens studio exports. Click the pencil beside the model name to change the export name.
 
 The local service listens only on 127.0.0.1. Close it with Control-C in its Terminal window. If the launcher is unavailable, run `python3 server.py --open` in this directory. This installation uses macOS Python 3.9+ and Blender 4.5 LTS at `/Applications/Blender.app`. You can set `BLENDER_PATH` to another Blender executable. No Python packages, remote uploads or API keys are needed.
 
@@ -40,6 +41,12 @@ Choose **Hero** with **Sunlight**, the **Chalk** background, the **Harbour** pal
 Turn **Black frame** on or off in Render settings. The app includes a copy of your supplied `frame.stl` in `assets/`. It fits the longest horizontal side of each city to a 200 mm span within the frame's 200.6 mm opening for the render. It raises thin tiles on a simulated backing so they stay visible. This is a presentation choice, not a physical fit test. The model and frame files remain unchanged.
 
 **Frame backing** colors the surface under the tile. For open coastal cutouts without a water mesh you can choose pale blue, such as `#7fcce7`. This surface is only visible with the frame enabled. **Water** controls the actual `water.stl` geometry, both with and without a frame.
+
+## Clay and wireframe
+
+**Clay** looks like Blender's Solid viewport. It uses the Workbench engine to show the model and frame in neutral gray on a plain dark gray background, with cavity shading to bring out edges. It has no floor, colors or studio lighting, so palette, background, lighting color and exposure don't change it. The lighting style still sets the camera angle.
+
+**Wireframe** draws the edges of the original STL triangles on a pale surface and keeps your lighting and background. The frame stays plain because its wood grain is too dense to show as lines.
 
 ## Experimental Tabletop lighting
 
@@ -80,6 +87,7 @@ python3 batch.py "/path/to/city" --style Sunlight --background Chalk --exposure 
 python3 batch.py "/path/to/city" --style Tabletop --neighbor "/path/to/rear" --neighbor "/path/to/front" --views hero detail
 python3 batch.py "/path/to/city" --no-frame --ratio 4:5 --views hero
 python3 batch.py "/path/to/city" --frame --backing '#7fcce7' --style 'Daylight left' --views hero
+python3 batch.py "/path/to/city" --finishes color clay wireframe --views hero detail
 python3 batch.py --help
 ```
 
@@ -90,6 +98,14 @@ The command processes models sequentially and saves each set in its own folder u
 Cityform keeps imported copies, Blender logs, previews and studio history in the hidden `.work/` directory beside the launcher. Allow free disk space for these plus the exported PNGs and ZIP. With the server stopped, you can move `.work/` to the Trash to clear all local history and cached files. Finished sets in `exports/` and original STLs are separate. The starter model uses Liverpool v2 on this Mac, falling back to the Sagrada Família folder when available.
 
 ## Listing the model
+
+The **CGTrader listing** bar above the preview shows the current title. Choose **Edit and copy listing** there, or **Edit CGTrader listing** after rendering. Cityform uses the folder name or first STL filename for the model name. Use the pencil to rename it first if you need to add a city or landmark. Edit the generated title, description and tags, copy any field, or save all three as a text file. Edits stay in this browser for that model and name. **Reset draft** restores the template.
+
+**Tags** combines printing and architecture keywords with the model name. Cityform recognizes a few example locations, including Sagrada Família and Lower Manhattan. For other places, use a name like `Paris – Eiffel Tower` to suggest separate tags or add them directly in the comma-separated field. Review the place names before publishing.
+
+The description opens in a formatted preview. Choose **Edit** to change the wording or wrap text in `**double asterisks**` for bold. **Copy description** provides rich text for compatible editors and Markdown for plain-text fields. The text download also keeps the Markdown.
+
+The draft describes the city parts detected in the STL files, a printable frame and a 3MF file with colors assigned. Hiding the frame in a render leaves it in the listing. Check the draft against the files you plan to sell. Supply the frame, STLs and colored 3MF separately when publishing. Cityform generates images and listing text only.
 
 Use a clear full view as the cover. Show the landmark up close, the entire street layout from above, and the height from the side. Describe the images as digital renders. Add real print photos to show actual surface detail, size and assembly. Include dimensions and print settings verified in your slicer. STL files do not reliably specify physical units.
 

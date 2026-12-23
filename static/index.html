@@ -22,11 +22,17 @@
     <span class="divider"></span><button id="files" class="plain"><i data-i="layers"></i><span></span></button>
     <div class="grow"></div><span class="local"><b></b>Local renderer</span>
   </div>
+  <section class="listingBar" aria-labelledby="listingHeading">
+    <i data-i="document"></i>
+    <div><h2 id="listingHeading">CGTrader listing</h2><p id="listingSummary"></p></div>
+    <button id="listing" class="dark" aria-haspopup="dialog"><i data-i="pen"></i>Edit and copy listing</button>
+  </section>
   <div class="workspace">
     <section class="gallery" aria-label="Render preview">
       <div class="stage">
         <div id="canvas"><img id="mainImage" draggable="false" alt="" hidden></div>
         <div class="caption"><i data-i="camera"></i><span></span></div>
+        <button id="saveImage" disabled><i data-i="download"></i>Download image</button>
         <div class="tools">
           <button class="icon" id="minus" title="Zoom out" aria-label="Zoom out"><i data-i="minus"></i></button>
           <button id="zoom" title="Reset zoom">100%</button>
@@ -44,6 +50,10 @@
         <button id="reset" class="icon" title="Restore defaults" aria-label="Restore defaults"><i data-i="reset"></i></button>
       </div>
       <fieldset>
+        <section>
+          <div class="labelrow" id="finishLabel"><b>Render type</b><small>Tick to include</small></div>
+          <div id="finishes" role="group" aria-labelledby="finishLabel"></div>
+        </section>
         <section class="staging">
           <div class="labelrow">
             <label for="frame">Black frame</label>
@@ -77,12 +87,44 @@
           <div><label for="width">Resolution</label><div class="select"><select id="width"></select></div></div>
         </section>
       </fieldset>
-      <div class="actions"><button id="render" class="primary"></button><div id="summary"></div></div>
+      <div class="actions"><button id="render" class="primary"></button><div id="summary"></div>
+        <a id="downloadAll" class="secondary" download><i data-i="download"></i><span></span></a></div>
     </aside>
   </div>
 </main>
 <section id="empty" hidden><img src="/logo.svg" width="52" alt=""><h1>Render a city model</h1><p>Drop a model folder or STL files anywhere to begin.</p><button class="dark" id="start">Import model</button></section>
 <dialog id="modal"><div class="dialogtop"><h2></h2><button class="icon" id="dismiss" aria-label="Close"><i data-i="x"></i></button></div><div id="content"></div></dialog>
+<template id="listingTemplate">
+  <div id="listingEditor">
+    <div class="labelrow">
+      <label for="listingTitle">Title <small>(A–Z, 0–9 and spaces)</small></label>
+      <button class="plain" data-copy="listingTitle">Copy title</button>
+    </div>
+    <textarea id="listingTitle" rows="2" spellcheck="false"></textarea>
+    <div class="labelrow">
+      <span id="descriptionLabel">Description</span>
+      <div class="grow"></div>
+      <button class="plain" id="editDescription">Edit</button>
+      <button class="plain" data-copy="listingDescription">Copy description</button>
+    </div>
+    <div id="listingPreview" role="region" aria-labelledby="descriptionLabel" tabindex="0"></div>
+    <textarea id="listingDescription" aria-labelledby="descriptionLabel" aria-describedby="formatHint" rows="14" hidden></textarea>
+    <small id="formatHint" hidden>Use **double asterisks** for bold text. Choose Preview to see the formatting.</small>
+    <div class="labelrow">
+      <label for="listingTags">Tags <output for="listingTags" id="tagCount"></output></label>
+      <button class="plain" data-copy="listingTags">Copy tags</button>
+    </div>
+    <textarea id="listingTags" rows="3" spellcheck="false" placeholder="Separate city, landmark and other tags with commas"></textarea>
+    <small>When you publish, attach your city STLs, printable frame and color 3MF separately. The render ZIP contains only images.</small>
+    <div class="listingActions">
+      <button class="plain" id="restoreListing">Reset draft</button>
+      <div class="grow"></div>
+      <button class="secondary" id="downloadListing">Save as .txt</button>
+      <button class="dark" id="closeListing">Done</button>
+    </div>
+    <output id="listingStatus" role="status"></output>
+  </div>
+</template>
 <input type="file" id="folder" webkitdirectory multiple hidden>
 <input type="file" id="stls" accept=".stl,.STL" multiple hidden>
 <div id="drop" hidden>Drop a city folder or STL files</div>

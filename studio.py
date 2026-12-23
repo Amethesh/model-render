@@ -35,9 +35,15 @@ SHOTS = [
     dict(id='profile',label='Profile',angle=90,elevation=12),
     dict(id='aerial',label='Aerial',angle=-61,elevation=55,detail=True,zoom=1.62),
 ]
+# Extra finishes reuse each camera. Color images keep the plain view name.
+FINISHES = {'color':'Color','clay':'Clay','wireframe':'Wireframe'}
 DEFAULTS = dict(colors=PALETTES['Harbour'],background=BACKGROUNDS['Chalk'],width=2400,ratio='4:5',
                 frame=True,style='Sunlight',exposure=0,backing='#222225',
-                rotation=0, shots=[s['id'] for s in SHOTS])
+                rotation=0, shots=[s['id'] for s in SHOTS], finishes=['color'])
+
+def outputs(opts):
+    return [dict(s, finish=f, name=s['id'] if f=='color' else s['id']+'-'+f)
+            for f in FINISHES if f in opts['finishes'] for s in SHOTS if s['id'] in opts['shots']]
 
 def role(name):
     key = re.sub(r'[ _]+','-',Path(name).stem.lower())
@@ -85,7 +91,7 @@ def make_job(files, opts, out, preview=False, neighbors=()):
                 files=layers(files,opts), neighbors=extra,
                 size=[width,round(width*b/a)],out=str(out.resolve()),background=opts['background'],
                 samples=(10 if preview else 40) if table else (8 if preview else 32),rotation=opts['rotation'],
-                shots=[s for s in SHOTS if s['id'] in opts['shots']],
+                shots=outputs(opts),
                 gpu=os.getenv('CITY_CPU')!='1')
 
 def render(job, progress=lambda msg:None, cancelled=lambda:False):
@@ -115,7 +121,7 @@ def package(job, name, destination):
     archive = destination / (prefix+'.zip')
     with zipfile.ZipFile(archive, 'w') as z:
         for i,shot in enumerate(job['shots'],1):
-            filename = f"{prefix}-{i:02}-{shot['id']}.png"
-            shutil.copyfile(Path(job['out'])/(shot['id']+'.png'),destination/filename)
+            filename = f"{prefix}-{i:02}-{shot['name']}.png"
+            shutil.copyfile(Path(job['out'])/(shot['name']+'.png'),destination/filename)
             z.write(destination/filename,filename)
     return archive

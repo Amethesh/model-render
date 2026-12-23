@@ -16,7 +16,7 @@ import uuid
 import webbrowser
 
 from studio import (ROOT, WORK, EXPORTS, SAMPLE, FRAME, RATIOS, STYLES, city_file, BLENDER, SHOTS, PALETTES, BACKGROUNDS,
-                    ROLES, DEFAULTS, slug, get_files, title, role, make_job, render, package)
+                    ROLES, DEFAULTS, FINISHES, slug, get_files, title, role, make_job, render, package)
 
 MODELS = WORK/'models'
 JOBS = WORK/'jobs'
@@ -91,7 +91,7 @@ def import_model(stream, length):
     return description(folder,name,model_id)
 
 def normalize(opts):
-    opts = dict({'exposure':0,'style':'Studio','frame':False,'backing':'#222225'},**opts)
+    opts = dict({'exposure':0,'style':'Studio','frame':False,'backing':'#222225','finishes':['color']},**opts)
     require(type(opts['frame']) is bool and opts['style'] in STYLES)
     require(not opts['frame'] or FRAME.is_file(), 'Missing assets/frame.stl.')
     require(type(opts['exposure']) in (int,float) and -1 <= opts['exposure'] <= 1,'Exposure must be between -1 and +1 EV.')
@@ -99,10 +99,13 @@ def normalize(opts):
     require(isinstance(opts['rotation'],int) and -360<=opts['rotation']<=360)
     require(isinstance(opts['shots'],list) and len(opts['shots'])>0 and
             set(opts['shots'])<=set(DEFAULTS['shots']),'Choose at least one view.')
+    require(isinstance(opts['finishes'],list) and len(opts['finishes'])>0 and
+            set(opts['finishes'])<=set(FINISHES),'Choose at least one render type.')
     require(set(opts['colors'])==set(ROLES))
     for color in [opts['background'],opts['backing'],*opts['colors'].values()]:
         require(re.fullmatch(r'#[0-9a-fA-F]{6}', color))
     result = {k:opts[k] for k in DEFAULTS}
+    result['finishes']=[f for f in FINISHES if f in opts['finishes']]
     if opts['style']=='Tabletop':
         neighbors=opts.get('neighbors',[])
         require(isinstance(neighbors,list) and len(neighbors)<=2)
@@ -123,7 +126,7 @@ def complete(item,job):
         folder = slug(item['name'])+'-'+item['id'][:8]
         archive = package(job,item['name'],EXPORTS/folder)
         item.update(folder=folder,zip=archive.name)
-    item.update(state='done',finished=[s['id'] for s in job['shots']])
+    item.update(state='done',finished=[s['name'] for s in job['shots']])
     save(item)
 
 def submit(data):
@@ -244,10 +247,10 @@ class Handler(BaseHTTPRequestHandler):
             if LIVERPOOL.is_dir() and get_files(LIVERPOOL):
                 sample=description(LIVERPOOL,'Liverpool','liverpool')
             with lock:
-                return self.send_json(dict(sample=sample,tiles=tile_library(),styles=STYLES,palettes=PALETTES,roles=ROLES,shots=SHOTS,
+                return self.send_json(dict(sample=sample,tiles=tile_library(),styles=STYLES,palettes=PALETTES,roles=ROLES,shots=SHOTS,finishes=FINISHES,
                     backgrounds=BACKGROUNDS,defaults=DEFAULTS,ratios=ratios,widths=widths,
                     blender=bool(shutil.which(BLENDER)),history=history()))
-        match=re.fullmatch(r'/api/(job|model|image|zip)/([0-9a-f]{32}|sample|liverpool)(?:/([a-z]+))?',self.path)
+        match=re.fullmatch(r'/api/(job|model|image|zip)/([0-9a-f]{32}|sample|liverpool)(?:/([a-z-]+))?',self.path)
         if match:
             action,key,view=match.groups()
             if action=='model':
