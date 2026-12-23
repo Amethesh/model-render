@@ -25,7 +25,7 @@ Double-click **Launch Cityform.command**. Keep its Terminal window open while us
 2. Drop one model folder onto the page or use **Import model** to choose a folder or one or more STL files. A folder represents **one assembled city**. Pick the folder containing the parts directly. The browser accepts up to 100 STLs and 1 GB in one import.
 3. Click a thumbnail to inspect that camera. The small checkboxes control which views will export. Use the arrow keys to switch views. Zoom and drag inspect the image without changing the export.
 4. Pick a palette, edit any color square, adjust the backdrop and camera rotation, and choose a size. Cityform remembers your chosen aspect ratio in this browser across reloads, imports, settings resets and lighting changes. Opening a saved render shows its original ratio without overwriting your preference.
-5. Under **Render type**, click **Color**, **Clay** or **Wireframe** to select it. Click **Render previews** in the image area to preview all six cameras for that type. Opening Cityform, importing a model and changing settings leave Blender idle until you request a preview or a final render. Untick any type you don't need. Every ticked type renders every selected view, so three types of six views make 18 images.
+5. Cityform automatically prepares smaller previews when you open a model or change its appearance. Click **Color**, **Clay** or **Wireframe** to preview that type and include it in the final render. Untick any type you don't need. Only the final render button starts a full-resolution export.
 6. Click **Render**. Use **Download ZIP** below the button for the full set, or **Download image** on the preview for the one on screen. Before you render, **Download image** saves the smaller preview. Every finished set is also in `exports/`. **My renders** reopens studio exports. Click the pencil beside the model name to change the export name.
 
 The local service listens only on 127.0.0.1. Close it with Control-C in its Terminal window. If the launcher is unavailable, run `python3 server.py --open` in this directory. This installation uses macOS Python 3.9+ and Blender 4.5 LTS at `/Applications/Blender.app`. You can set `BLENDER_PATH` to another Blender executable. No Python packages, remote uploads or API keys are needed.
@@ -34,7 +34,7 @@ The local service listens only on 127.0.0.1. Close it with Control-C in its Term
 
 Choose **Hero** with **Sunlight**, the **Chalk** background, the **Harbour** palette and a **4:5** portrait crop for the new default cover image. A large distant light casts a diagonal shadow. A translucent shade softens the top corner, and contact shading grounds the frame. The Sunlight preset also adds soft edge highlights, local contrast and fine grain in Blender.
 
-**Exposure** adjusts brightness from −1 to +1 EV in tenths of a stop. Start at 0.0 EV. If neighboring white roofs blend together, try −0.2 EV. If a dark palette needs more detail, try +0.2 EV. Click **Render previews** to see the new exposure.
+**Exposure** adjusts brightness from −1 to +1 EV in tenths of a stop. Start at 0.0 EV. If neighboring white roofs blend together, try −0.2 EV. If a dark palette needs more detail, try +0.2 EV. Release the slider to update the preview.
 
 **Daylight** and **Daylight left** retain the earlier lighting setups. **Studio** restores the original orthographic cameras. Controls and labels appear only in the interface. The PNGs contain no added text or branding.
 
@@ -43,6 +43,8 @@ Turn **Black frame** on or off in Render settings. The app includes a copy of yo
 **Frame backing** colors the surface under the tile. For open coastal cutouts without a water mesh you can choose pale blue, such as `#7fcce7`. This surface is only visible with the frame enabled. **Water** controls the actual `water.stl` geometry, both with and without a frame.
 
 ## Clay and wireframe
+
+Color exports all checked views. Clay and Wireframe each use the first two checked views in camera order, normally **Hero** and **Close-up**. Use **Choose views** to change the selection in Color. A single checked view gives one image per enabled type. With all cameras and types enabled, the ZIP contains 10 images. The same limits apply to the command line.
 
 **Clay** looks like Blender's Solid viewport. It uses the Workbench engine to show the model and frame in neutral gray on a plain dark gray background, with cavity shading to bring out edges. It has no floor, colors or studio lighting, so palette, background, lighting color and exposure don't change it. The lighting style still sets the camera angle.
 
@@ -66,6 +68,7 @@ Use Z-up STLs sharing the same origin and scale. Cityform fits all the parts tog
 | File | Material |
 | --- | --- |
 | main-building.stl | Landmark and close-up target |
+| main-building/*.stl | Individual landmark pieces, with optional filename colors |
 | small-building.stl | Surrounding buildings |
 | terrain.stl | Terrain |
 | roads.stl | Roads |
@@ -74,7 +77,15 @@ Use Z-up STLs sharing the same origin and scale. Cityform fits all the parts tog
 | water.stl | Water |
 | Other STL files | Shared model material |
 
-Case, spaces and underscores are accepted. Cityform automatically excludes `boolean_cube.stl` and `frame.stl` from the city layers. Omit spare meshes and merged duplicates when importing the separate parts. With no landmark layer, detail cameras estimate a subject from the tallest vertices. Inspect the images and deselect any unhelpful angles. The colored palettes illustrate possible finishes. The Porcelain palette shows the same geometry in a single color.
+Case, spaces and underscores are accepted. Cityform automatically excludes `boolean_cube.stl` and `frame.stl` from the city layers. With no landmark layer, detail cameras estimate a subject from the tallest vertices.
+
+### Filename colors and multicolor landmarks
+
+Import the whole city folder to include its surroundings. Cityform combines the aligned STLs directly inside its `main-building` subfolder as one landmark for close-ups. If that subfolder contains city STLs, Cityform skips the merged `main-building.stl`. An empty or missing subfolder falls back to the merged file. Importing the `main-building` folder itself loads just the landmark.
+
+Add a six-digit hex color to any STL in the city folder or its `main-building` subfolder. For example, `small-building-6F5034.stl` and `terrain-6F5034.stl` share the same brown while keeping their separate Buildings and Terrain roles. Inside `main-building`, filenames such as `base-C12E1F.stl` and `tip-FFFFFF.stl` set the landmark colors.
+
+Filename colors take priority over the palette, including Porcelain. Parts without a color suffix use the palette swatch for their role. Expand **model parts** or **landmark parts** in the material settings to adjust individual colors or restore filename colors. Clay and Wireframe retain their neutral finishes.
 
 ## A queue of cities
 

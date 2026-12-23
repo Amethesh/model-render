@@ -31,10 +31,6 @@
     <section class="gallery" aria-label="Render preview">
       <div class="stage">
         <div id="canvas"><img id="mainImage" draggable="false" alt="" hidden></div>
-        <div id="previewPrompt" hidden>
-          <button class="primary" id="renderPreview"><i data-i="camera"></i>Render previews</button>
-          <span id="previewHint"></span>
-        </div>
         <div class="caption"><i data-i="camera"></i><span></span></div>
         <button id="saveImage" disabled><i data-i="download"></i>Download image</button>
         <div class="tools">
@@ -57,6 +53,7 @@
         <section>
           <div class="labelrow" id="finishLabel"><b>Render type</b><small>Tick to include</small></div>
           <div id="finishes" role="group" aria-labelledby="finishLabel"></div>
+          <small id="finishHint"></small>
         </section>
         <section class="staging">
           <div class="labelrow">
@@ -71,6 +68,11 @@
         <section>
           <label for="palette">Material palette</label>
           <div class="select preset"><div id="paletteColors"></div><select id="palette"></select></div>
+          <details id="landmarkParts" hidden>
+            <summary><span id="partSwatches"></span><span id="partCount"></span></summary>
+            <div id="partList"></div>
+            <button type="button" class="plain" id="resetParts">Restore filename colors</button>
+          </details>
           <div id="layers"></div>
         </section>
         <section class="light">

@@ -5,12 +5,12 @@ import tempfile
 import uuid
 
 from studio import (DEFAULTS, FINISHES, RATIOS, STYLES, city_file, BACKGROUNDS, EXPORTS, PALETTES, WORK, get_files,
-                    make_job, package, render, slug, title)
+                    make_job, package, part_stem, render, slug, title)
 
 
 def inputs(path):
     if path.is_file() and city_file(path):
-        return path.stem, [path]
+        return part_stem(path), [path]
     if path.is_dir():
         files = get_files(path)
         if files:
@@ -34,7 +34,7 @@ def main():
     parser.add_argument('--rotation',type=int,default=0)
     parser.add_argument('--views',nargs='+',choices=DEFAULTS['shots'],default=DEFAULTS['shots'])
     parser.add_argument('--finishes',nargs='+',choices=FINISHES,default=DEFAULTS['finishes'],
-                        help='Render each view in color, clay and/or wireframe')
+                        help='Color uses all selected views. Clay and wireframe each use the first two in camera order.')
     args = parser.parse_args()
     table = args.style=='Tabletop'
     if len(args.neighbor)>2 or (args.neighbor and not table):

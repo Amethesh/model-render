@@ -16,7 +16,8 @@ import uuid
 import webbrowser
 
 from studio import (ROOT, WORK, EXPORTS, SAMPLE, FRAME, RATIOS, STYLES, city_file, BLENDER, SHOTS, PALETTES, BACKGROUNDS,
-                    ROLES, DEFAULTS, FINISHES, slug, get_files, title, role, make_job, render, package)
+                    ROLES, DEFAULTS, FINISHES, VIEW_LIMITS, outputs, slug, get_files, title, role, part_name, part_color,
+                    make_job, render, package)
 
 MODELS = WORK/'models'
 JOBS = WORK/'jobs'
@@ -32,8 +33,13 @@ def require(condition, reason='Invalid input'):
         raise ValueError(reason)
 
 def description(folder, name, model_id):
-    return dict(id=model_id, name=name, files=[dict(name=f.name, size=f.stat().st_size,
-                role=role(f.name)) for f in get_files(folder)])
+    return dict(id=model_id, name=name, files=[dict(name=part_name(f), size=f.stat().st_size,
+                role=role(f),color=part_color(f)) for f in get_files(folder)])
+
+def valid_part_name(name):
+    # Allow exactly one known directory. All other path components are rejected.
+    return (isinstance(name,str) and len(name.encode())<240 and
+            re.fullmatch(r'(?:main-building/)?[^./\\:\x00-\x1f][^/\\:\x00-\x1f]*\.[sS][tT][lL]',name))
 
 def folder_for(model_id):
     require(isinstance(model_id,str) and re.fullmatch('sample|liverpool|[a-f0-9]{32}',model_id))
@@ -54,8 +60,7 @@ def import_model(stream, length):
         digest = hashlib.sha256()
         for file in files:
             fname = file['name']
-            require(re.fullmatch(r'[^./\\:\x00-\x1f][^/\\:\x00-\x1f]*\.[sS][tT][lL]',fname)
-                and len(fname.encode())<240,'Select STL files with simple filenames.')
+            require(valid_part_name(fname),'Use simple STL filenames at the top level or inside main-building.')
             if not city_file(Path(fname)):
                 remaining = file['size']
                 require(isinstance(remaining,int) and remaining >= 0)
@@ -65,6 +70,7 @@ def import_model(stream, length):
                     remaining-=len(chunk)
                 continue
             dst = Path(tmp)/fname
+            dst.parent.mkdir(exist_ok=True)
             require(not dst.exists(),'Duplicate STL names. Import one model folder at a time.')
             remaining = file['size']
             require(isinstance(remaining,int) and remaining > 15,'Empty or invalid STL file.')
@@ -105,6 +111,13 @@ def normalize(opts):
     for color in [opts['background'],opts['backing'],*opts['colors'].values()]:
         require(re.fullmatch(r'#[0-9a-fA-F]{6}', color))
     result = {k:opts[k] for k in DEFAULTS}
+    overrides=opts.get('partColors',{})
+    require(isinstance(overrides,dict) and len(overrides)<=100)
+    for name,color in overrides.items():
+        require(valid_part_name(name) and (name.startswith('main-building/') or part_color(Path(name)))
+                and isinstance(color,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',color))
+    if overrides:
+        result['partColors']=overrides
     result['finishes']=[f for f in FINISHES if f in opts['finishes']]
     if opts['style']=='Tabletop':
         neighbors=opts.get('neighbors',[])
@@ -129,6 +142,12 @@ def complete(item,job):
     item.update(state='done',finished=[s['name'] for s in job['shots']])
     save(item)
 
+def file_signature(files):
+    # Invalidate old renders that treated color-suffixed city layers as generic meshes.
+    return [(part_name(f),f.stat().st_mtime_ns,role(f),part_color(f))
+            if part_color(f) and f.parent.name!='main-building'
+            else (part_name(f),f.stat().st_mtime_ns) for f in files]
+
 def submit(data):
     model_id = data['model']
     folder = folder_for(model_id)
@@ -137,13 +156,15 @@ def submit(data):
     preview = bool(data['preview'])
     name = data['name'].strip()[:100] or 'Untitled'
     if preview:
-        opts.update(width=1200,shots=DEFAULTS['shots'])
-    signature = [model_id, [(f.name,f.stat().st_mtime_ns) for f in files],opts,
+        opts.update(width=1200)
+    signature = [model_id, file_signature(files),opts,
                  preview, name if not preview else '',(ROOT/'render.py').stat().st_mtime_ns, SHOTS]
+    if any(len(opts['shots'])>VIEW_LIMITS.get(f,len(SHOTS)) for f in opts['finishes']):
+        signature.append([s['name'] for s in outputs(opts)])
     neighbors = [get_files(folder_for(mid)) for mid in opts.get('neighbors',[])]
     if opts['style']=='Tabletop':
         signature.append((ROOT/'tabletop_scene.py').stat().st_mtime_ns)
-        signature.append([[(f.name,f.stat().st_mtime_ns) for f in tile] for tile in neighbors])
+        signature.append([file_signature(tile) for tile in neighbors])
     if opts['frame']:
         signature.append(FRAME.stat().st_mtime_ns)
     key = hashlib.sha256(json.dumps(signature,sort_keys=True).encode()).hexdigest()[:32]
@@ -248,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
                 sample=description(LIVERPOOL,'Liverpool','liverpool')
             with lock:
                 return self.send_json(dict(sample=sample,tiles=tile_library(),styles=STYLES,palettes=PALETTES,roles=ROLES,shots=SHOTS,finishes=FINISHES,
-                    backgrounds=BACKGROUNDS,defaults=DEFAULTS,ratios=ratios,widths=widths,
+                    viewLimits=VIEW_LIMITS,backgrounds=BACKGROUNDS,defaults=DEFAULTS,ratios=ratios,widths=widths,
                     blender=bool(shutil.which(BLENDER)),history=history()))
         match=re.fullmatch(r'/api/(job|model|image|zip)/([0-9a-f]{32}|sample|liverpool)(?:/([a-z-]+))?',self.path)
         if match:

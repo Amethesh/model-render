@@ -37,16 +37,40 @@ SHOTS = [
 ]
 # Extra finishes reuse each camera. Color images keep the plain view name.
 FINISHES = {'color':'Color','clay':'Clay','wireframe':'Wireframe'}
+VIEW_LIMITS = {'clay':2, 'wireframe':2}
 DEFAULTS = dict(colors=PALETTES['Harbour'],background=BACKGROUNDS['Chalk'],width=2400,ratio='4:5',
                 frame=True,style='Sunlight',exposure=0,backing='#222225',
                 rotation=0, shots=[s['id'] for s in SHOTS], finishes=['color'])
 
 def outputs(opts):
+    # Keep the same order as the camera strip, regardless of checkbox order.
+    selected = [s for s in SHOTS if s['id'] in opts['shots']]
     return [dict(s, finish=f, name=s['id'] if f=='color' else s['id']+'-'+f)
-            for f in FINISHES if f in opts['finishes'] for s in SHOTS if s['id'] in opts['shots']]
+            for f in FINISHES if f in opts['finishes'] for s in selected[:VIEW_LIMITS.get(f)]]
+
+def landmark_folder(name):
+    return re.sub(r'[ _]+','-',name.lower())=='main-building'
+
+def part_name(path):
+    if landmark_folder(path.parent.name):
+        return 'main-building/'+path.name
+    return path.name
+
+COLOR_SUFFIX = re.compile(r'(?:^|[-_ #])#?([0-9a-fA-F]{6})$')
+
+def part_color(path):
+    match = COLOR_SUFFIX.search(path.stem)
+    if match:
+        return '#'+match[1].upper()
+
+def part_stem(path):
+    return COLOR_SUFFIX.sub('',path.stem) or path.stem
 
 def role(name):
-    key = re.sub(r'[ _]+','-',Path(name).stem.lower())
+    path = Path(name)
+    if landmark_folder(path.parent.name):
+        return 'landmark'
+    key = re.sub(r'[ _]+','-',part_stem(path).lower())
     return NAMES.get(key, 'model')
 
 def title(name):
@@ -59,14 +83,26 @@ def slug(name):
 
 def city_file(path):
     return (path.suffix.lower()=='.stl' and not path.name.startswith('.')
-            and path.name.lower() not in {'boolean_cube.stl','frame.stl'})
+            and part_stem(path).lower() not in {'boolean_cube','frame'})
 
 def get_files(folder):
-    return sorted((f for f in folder.iterdir() if f.is_file() and city_file(f)),key=lambda f:(list(ROLES).index(role(f.name)),f.name))
+    entries = list(folder.iterdir())
+    files = [f for f in entries if f.is_file() and city_file(f)]
+    parts = [f for d in entries if landmark_folder(d.name) and d.is_dir() and not d.is_symlink()
+             for f in d.iterdir() if f.is_file() and city_file(f)]
+    if parts:
+        files = parts+[f for f in files if role(f)!='landmark']
+    return sorted(files,key=lambda f:(list(ROLES).index(role(f)),f.name))
 
-def layers(files, opts):
-    return [dict(name=f.name, path=str(f.resolve()), role=role(f.name),
-                 color=opts['colors'][role(f.name)]) for f in files if city_file(f)]
+def layers(files, opts, primary=True):
+    overrides = opts.get('partColors',{}) if primary else {}
+    result = []
+    for f in files:
+        if city_file(f):
+            name,kind = part_name(f),role(f)
+            color = overrides.get(name) or part_color(f) or opts['colors'][kind]
+            result.append(dict(name=name,path=str(f.resolve()),role=kind,color=color))
+    return result
 
 def make_job(files, opts, out, preview=False, neighbors=()):
     files = [f for f in files if city_file(f)]
@@ -75,10 +111,12 @@ def make_job(files, opts, out, preview=False, neighbors=()):
     table = opts['style']=='Tabletop'
     if len(neighbors)>2 or (neighbors and not table):
         raise ValueError('Choose up to two neighboring tiles in Tabletop mode.')
+    shots = outputs(opts)
+    cameras = {s['id'] for s in shots}
     extra = []
-    if neighbors and {'hero','plan'}.intersection(opts['shots']):
-        for tile in neighbors[:2 if 'hero' in opts['shots'] else 1]:
-            parts = layers(tile,opts)
+    if neighbors and {'hero','plan'}.intersection(cameras):
+        for tile in neighbors[:2 if 'hero' in cameras else 1]:
+            parts = layers(tile,opts,primary=False)
             if not parts:
                 raise ValueError('The neighboring tile has no city geometry.')
             extra.append(parts)
@@ -91,7 +129,7 @@ def make_job(files, opts, out, preview=False, neighbors=()):
                 files=layers(files,opts), neighbors=extra,
                 size=[width,round(width*b/a)],out=str(out.resolve()),background=opts['background'],
                 samples=(10 if preview else 40) if table else (8 if preview else 32),rotation=opts['rotation'],
-                shots=outputs(opts),
+                shots=shots,
                 gpu=os.getenv('CITY_CPU')!='1')
 
 def render(job, progress=lambda msg:None, cancelled=lambda:False):

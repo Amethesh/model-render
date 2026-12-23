@@ -47,6 +47,29 @@ class CityTests(unittest.TestCase):
             with zipfile.ZipFile(studio.package(job,'City',folder/'output')) as f:
                 self.assertEqual(f.namelist(),['city-01-hero-clay.png'])
 
+    def test_limited_finishes(self):
+        opts=dict(studio.DEFAULTS,finishes=list(studio.FINISHES))
+        for preview in [True,False]:
+            job=studio.make_job([Path('terrain.stl')],opts,Path('.'),preview)
+            self.assertEqual([s['name'] for s in job['shots']],studio.DEFAULTS['shots']+[
+                'hero-clay','detail-clay','hero-wireframe','detail-wireframe'])
+        opts.update(shots=['profile','plan','reverse'],finishes=['wireframe','clay'])
+        self.assertEqual([s['name'] for s in studio.outputs(opts)],
+                         ['plan-clay','reverse-clay','plan-wireframe','reverse-wireframe'])
+        opts.update(shots=['profile'])
+        self.assertEqual([s['name'] for s in studio.outputs(opts)],['profile-clay','profile-wireframe'])
+
+    def test_preview_honors_requested_cameras(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(server,'SAMPLE',Path(tmp)), \
+                patch.object(server,'pending') as queue, patch.object(server,'jobs',{}):
+            (Path(tmp)/'roads.stl').touch()
+            opts=dict(studio.DEFAULTS,finishes=['clay'],shots=['reverse','plan'])
+            server.submit(dict(model='sample',name='Test',options=opts,preview=True))
+            item,job=queue.put.call_args.args[0]
+            self.assertEqual([s['name'] for s in job['shots']],['plan-clay','reverse-clay'])
+            self.assertTrue(item['preview'])
+            self.assertEqual(job['size'][0],960)
+
     def test_import(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(server,'MODELS',Path(tmp)):
             def upload(names):
@@ -69,6 +92,58 @@ class CityTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 upload(['not-a-model.blend'])
             self.assertEqual(len(list(Path(tmp).iterdir())),1)
+            for path in ['main-building/../part.stl','other/base.stl','main-building/a/b.stl',
+                         'main-building/..\\part.stl','main-building//part.stl']:
+                with self.assertRaises(ValueError):
+                    upload([path])
+            split=upload(['terrain.stl','main-building.stl','main-building/base-C12E1F.stl',
+                          'main-building/tip-ffffff.STL','main-building/frame.stl'])
+            self.assertEqual([f['name'] for f in split['files']],
+                             ['main-building/base-C12E1F.stl','main-building/tip-ffffff.STL','terrain.stl'])
+            self.assertEqual([f['color'] for f in split['files']],['#C12E1F','#FFFFFF',None])
+            self.assertEqual(server.description(server.folder_for(split['id']),split['name'],split['id']),split)
+
+    def test_city_filename_colors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder=Path(tmp)
+            for name in ['small-building-6F5034.stl','terrain-6f5034.STL','water_00AAbb.stl',
+                         'roads.stl','frame-333333.stl','boolean_cube-000000.stl']:
+                (folder/name).touch()
+            files=studio.get_files(folder)
+            parts=studio.layers(files,studio.DEFAULTS)
+            self.assertEqual([(p['role'],p['color']) for p in parts],[
+                ('buildings','#6F5034'),('terrain','#6F5034'),
+                ('roads',studio.DEFAULTS['colors']['roads']),('water','#00AABB')])
+            self.assertEqual(batch.inputs(files[0])[0],'small-building')
+            opts=server.normalize(dict(studio.DEFAULTS,partColors={files[1].name:'#123456'}))
+            layers=studio.layers(files,opts)
+            self.assertEqual([p['color'] for p in layers[:2]],['#6F5034','#123456'])
+            self.assertIsNone(studio.part_color(Path('terrain-XYZ123.stl')))
+            self.assertEqual(studio.role('main-building-FFFfff.stl'),'landmark')
+            self.assertEqual(studio.role('city-ABC123.stl'),'model')
+            self.assertEqual(studio.part_color(Path('city-ABC123.stl')),'#ABC123')
+
+    def test_landmark_parts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            city=Path(tmp)
+            folder=city/'Main_Building'
+            folder.mkdir()
+            merged=city/'main-building.stl'
+            merged.touch()
+            (folder/'boolean_cube.stl').touch()
+            self.assertEqual(studio.get_files(city),[merged])
+            for name in ['base-C12E1F.stl','top_FFFFFF.STL','roads.stl']:
+                (folder/name).touch()
+            files=batch.inputs(city)[1]
+            self.assertEqual(files,batch.inputs(folder)[1])
+            self.assertEqual([studio.role(f) for f in files],['landmark']*3)
+            opts=dict(studio.DEFAULTS,style='Tabletop',partColors={'main-building/base-C12E1F.stl':'#abcdef'})
+            job=studio.make_job(files,server.normalize(opts),city,neighbors=[files])
+            self.assertEqual([p['color'] for p in job['files']],['#abcdef',opts['colors']['landmark'],'#FFFFFF'])
+            self.assertEqual(job['neighbors'][0][0]['color'],'#C12E1F')
+            with self.assertRaises(ValueError):
+                server.normalize(dict(opts,partColors={'main-building/base.stl':'bad'}))
+
 
     def test_portrait_and_frame(self):
         paths=[Path(n) for n in ('WATER.STL','boolean_cube.stl','frame.stl','terrain.stl')]

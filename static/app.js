@@ -45,7 +45,7 @@ function dialog(title,html){
 $('#dismiss').onclick=()=>modal.close()
 modal.onclick=e=>{if(e.target===modal&&e.offsetX<0)modal.close()}
 const ratioKey='cityform.aspectRatio'
-let previousFinish,preferredRatio
+let previousFinish,preferredRatio,previewTimer
 function finish(options){
   const {colors,backing,ratio}=options
   return {colors,backing,ratio}
@@ -58,6 +58,7 @@ function loadModel(m,options=cfg.defaults,fromHistory=false){
   previousFinish=null
   model=m;opts={exposure:0,style:'Studio',frame:false,backing:'#222225',finishes:['color'],...structuredClone(options)};images={};active=0;look=opts.finishes[0]
   if(preferredRatio&&!fromHistory)opts.ratio=preferredRatio
+  if(!fromHistory)delete opts.partColors
   show($('main'),!!m);show($('#empty'),!m)
   if(!m)return
   cfg.tiles[m.id]??=m.name
@@ -67,6 +68,26 @@ function loadModel(m,options=cfg.defaults,fromHistory=false){
   listingSummary()
   buildStrip()
   useView(0)
+  if(!fromHistory)schedulePreview(0)
+}
+function fileColor(file){
+  return opts.partColors?.[file.name]||file.color||opts.colors[file.role]
+}
+function partControls(){
+  const parts=model.files.filter(f=>f.color||f.name.startsWith('main-building/'))
+  show($('#landmarkParts'),parts.length)
+  if(!parts.length)return
+  const colors=[...new Set(parts.map(fileColor))]
+  $('#partSwatches').innerHTML=colors.slice(0,4).map(c=>'<b style="background:'+c+'"></b>').join('')
+  const group=parts.every(f=>f.role==='landmark')?'landmark':'model'
+  $('#partCount').textContent=parts.length+' '+group+' part'+(parts.length===1?'':'s')
+  $('#partList').innerHTML=parts.map(f=>{
+    const color=fileColor(f),label=esc(f.name.split('/').pop())
+    return '<label title="'+label+'"><span class="swatch" style="background:'+color+'">'+
+      '<input type="color" data-part="'+esc(f.name)+'" value="'+color+'"></span>'+
+      '<span>'+label+'</span><small>'+color.toUpperCase()+'</small></label>'
+  }).join('')
+  $('#resetParts').disabled=!Object.keys(opts.partColors||{}).length
 }
 function settings(){
   $('#frame').checked=opts.frame
@@ -97,7 +118,8 @@ function settings(){
   const palette=Object.keys(cfg.palettes).find(k=>Object.keys(opts.colors).every(r=>cfg.palettes[k][r]===opts.colors[r]))
   $('#palette').value=palette||'Custom'
   $('#paletteColors').innerHTML=['landmark','terrain','trees','water'].map(r=>'<b style="background:'+opts.colors[r]+'"></b>').join('')
-  const roles=[...new Set(model.files.map(f=>f.role))]
+  partControls()
+  const roles=[...new Set(model.files.filter(f=>!f.color).map(f=>f.role))]
   $('#layers').innerHTML=roles.map(r=>'<label title="Change '+cfg.roles[r].toLowerCase()+' color"><span class="swatch" style="background:'+opts.colors[r]+'"><input type="color" data-role="'+r+'" value="'+opts.colors[r]+'"></span>'+cfg.roles[r]+'</label>').join('')
   finishes()
   background()
@@ -124,6 +146,23 @@ function rotation(){
   $('#degrees').textContent=$('#rotate').value+'°'
   $('#rotate').style.setProperty('--val',(Number($('#rotate').value)+180)/3.6+'%')
 }
+function selectedViews(finish){
+  return cfg.shots.filter(s=>opts.shots.includes(s.id)).slice(0,cfg.viewLimits[finish])
+}
+function visibleViews(){
+  const selected=selectedViews(look)
+  return look==='color'?cfg.shots:selected.length?selected:cfg.shots.slice(0,cfg.viewLimits[look])
+}
+function outputCount(){
+  return opts.finishes.reduce((n,f)=>n+selectedViews(f).length,0)
+}
+function changeLook(view){
+  if(view===look)return
+  stopPreview()
+  look=view
+  useView(active)
+  schedulePreview()
+}
 function finishes(){
   $('#finishes').innerHTML=Object.entries(cfg.finishes).map(([id,label])=>{
     const on=opts.finishes.includes(id)
@@ -136,10 +175,8 @@ $('#finishes').onclick=e=>{
   const {look:view,finish}=button.dataset
   const include=(id,on)=>opts.finishes=Object.keys(cfg.finishes).filter(f=>f===id?on:opts.finishes.includes(f))
   if(view){
-    // Switch to existing images for this type without starting Blender.
-    const changed=view!==look
-    look=view;include(view,true)
-    if(changed){stopPreview();useView(active)}
+    include(view,true)
+    changeLook(view)
   }else include(finish,!opts.finishes.includes(finish))
   finishes();summary()
   $('#finishes [data-'+(view?'look="'+view:'finish="'+finish)+'"]').focus()
@@ -149,9 +186,10 @@ function finishedSet(){
   const list=v=>JSON.stringify([...(v||[])].sort())
   const same=o=>['background','width','ratio','frame','style','exposure','backing','rotation'].every(k=>o[k]===opts[k])&&
     Object.keys(opts.colors).every(r=>o.colors[r]===opts.colors[r])&&
+    list(Object.entries(o.partColors||{}))===list(Object.entries(opts.partColors||{}))&&
     list(o.shots)===list(opts.shots)&&list(o.finishes||['color'])===list(opts.finishes)&&
     JSON.stringify(o.neighbors||[])===JSON.stringify(opts.neighbors||[])
-  return cfg.history.find(j=>j.model===model.id&&j.name===model.name&&
+  return cfg.history.find(j=>j.model===model.id&&j.name===model.name&&j.finished.length===outputCount()&&
     same({exposure:0,style:'Studio',frame:false,backing:'#222225',...j.options}))
 }
 function downloads(){
@@ -177,13 +215,15 @@ $('#saveImage').onclick=()=>{
   if(width<opts.width)toast('Downloaded the '+width+' px preview. Click Render for the '+opts.width+' px version.')
 }
 function summary(){
-  const n=opts.shots.length*opts.finishes.length
+  const n=outputCount()
   const [w,h]=opts.ratio.split(':').map(Number)
   $('#summary').textContent=opts.width+' × '+Math.round(opts.width*h/w)+' px  ·  PNG  ·  ZIP download'
-  $('#count').textContent=opts.shots.length+' selected'
-  $('#all').textContent=opts.shots.length===cfg.shots.length?'Deselect all':'Select all'
+  const extra=selectedViews('clay').map(s=>s.label).join(' and ')
+  $('#finishHint').textContent=extra?'Clay and Wireframe use '+extra+'.':'Select camera views in Color.'
+  $('#count').textContent=selectedViews(look).length+' selected'
+  $('#all').textContent=look!=='color'?'Choose views':opts.shots.length===cfg.shots.length?'Deselect all':'Select all'
   $('#render').disabled=!n||!cfg.blender
-  $('#render').innerHTML=busy?icon('x')+'Cancel render':icon('images')+'Render '+n+' image'+(n===1?'':'s')
+  $('#render').innerHTML=busy?icon('x')+'Cancel render':icon('images')+'Render '+n+' final image'+(n===1?'':'s')
   $('#render').classList.toggle('cancel',busy)
   downloads()
 }
@@ -217,14 +257,21 @@ function display(){
   const src=images[shotName(cfg.shots[active].id)]
   if(src&&img.getAttribute('src')!==src)img.src=src
   show(img,src)
-  updatePreviewPrompt()
+  const name=shotName(cfg.shots[active].id)
+  const full=src&&(busy&&finalJob&&src===url({id:finalJob},name)||cfg.history.some(j=>url(j,name)===src))
+  $('.caption span').textContent=shotLabel(name)+(full?' · Final':' · Preview')
   downloads()
 }
 function useView(i){
-  active=(i+cfg.shots.length)%cfg.shots.length
-  document.querySelectorAll('.thumb').forEach((b,j)=>{b.classList.toggle('active',active===j);b.setAttribute('aria-pressed',active===j)})
+  const views=visibleViews()
+  active=views.includes(cfg.shots[i])?i:cfg.shots.indexOf(views[0])
+  document.querySelectorAll('.thumb').forEach((b,j)=>{
+    show(b.parentElement,views.includes(cfg.shots[j]))
+    show(b.nextElementSibling,look==='color')
+    b.classList.toggle('active',active===j)
+    b.setAttribute('aria-pressed',active===j)
+  })
   const label=shotLabel(shotName(cfg.shots[active].id))
-  $('.caption span').textContent=label
   img.alt=model.name+' · '+label
   setZoom(1);display()
 }
@@ -239,18 +286,12 @@ function setZoom(v){
   x=bound(x,stage.clientWidth);y=bound(y,stage.clientHeight)
   img.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+')'
 }
-function updatePreviewPrompt(){
-  show($('#previewPrompt'),img.hidden&&!busy&&$('#progress').hidden)
-  $('#renderPreview').disabled=!cfg.blender
-  $('#previewHint').textContent=cfg.blender
-    ?cfg.shots.length+' camera views · '+cfg.finishes[look]+' · '+opts.ratio
-    :'Install Blender 4.5 to render previews'
-}
 function progress(msg){
   $('#progress').innerHTML=msg?'<span class="spinner"></span>'+esc(msg):''
   show($('#progress'),!!msg)
 }
 function stopPreview(){
+  clearTimeout(previewTimer)
   version++
   if(previewId)api('cancel',{id:previewId}).catch(()=>{})
   previewId=null
@@ -259,16 +300,21 @@ function stopPreview(){
 function invalidatePreviews(){
   stopPreview()
   images={}
-  setZoom(1)
-  display()
+  useView(active)
+  schedulePreview()
+}
+function schedulePreview(delay=350){
+  if(busy||!cfg.blender)return
+  clearTimeout(previewTimer)
+  progress('Preparing previews')
+  previewTimer=setTimeout(preview,delay)
 }
 async function preview(){
-  if(busy||!cfg.blender)return
+  const shots=visibleViews().filter(s=>!images[shotName(s.id)]).map(s=>s.id)
+  if(!shots.length){progress('');return}
   const current=++version
-  progress('Starting previews')
-  updatePreviewPrompt()
   try{
-    const options={...opts,shots:cfg.defaults.shots,finishes:[look]}
+    const options={...opts,shots,finishes:[look]}
     let job=await api('render',{model:model.id,name:model.name,options,preview:true})
     if(current!==version){
       if(['queued','running'].includes(job.state))api('cancel',{id:job.id}).catch(()=>{})
@@ -280,13 +326,13 @@ async function preview(){
       display()
       if(job.state==='done')break
       if(job.state==='error'||job.state==='cancelled')throw Error(job.error||'Preview cancelled.')
-      progress('Previewing '+(job.finished.length+1)+' of '+cfg.shots.length)
+      progress('Previewing '+(job.finished.length+1)+' of '+shots.length)
       await wait(500)
       if(current===version)job=await api('job/'+job.id)
     }
   }catch(e){if(current===version)toast(e.message)}
   finally{
-    if(current===version){previewId=null;progress('');updatePreviewPrompt()}
+    if(current===version){previewId=null;progress('')}
   }
 }
 function lock(yes){
@@ -314,14 +360,13 @@ async function render(){
       }
       if(job.state==='cancelled'){toast('Render cancelled.');break}
       if(job.state==='error')throw Error(job.error)
-      progress((job.cancel?'Cancelling':job.state==='queued'?'In queue':'Rendering')+' · '+job.finished.length+' / '+opts.shots.length*opts.finishes.length)
+      progress((job.cancel?'Cancelling':job.state==='queued'?'In queue':'Rendering')+' · '+job.finished.length+' / '+outputCount())
       await wait(650)
       job=await api('job/'+job.id)
     }
   }catch(e){toast(e.message)}
   finally{
     lock(false);finalJob=null;progress('')
-    updatePreviewPrompt()
   }
 }
 function results(job){
@@ -532,20 +577,35 @@ $('#history').onclick=async()=>{
   }catch(e){toast(e.message)}
 }
 function importer(){
-  dialog('Import model','<div class="zone">'+icon('folder')+'<b>Drop a folder or STL files here</b><br><small>One city per import · Up to 1 GB</small></div><div class="row importbtns"><button class="dark" id="chooseFolder">Choose folder</button><button class="secondary" id="chooseFiles">Select STL files</button></div><p>Use aligned parts. Cityform recognizes water.stl and skips boolean_cube.stl. The optional frame is already included. Files stay on this Mac.</p>')
+  dialog('Import model','<div class="zone">'+icon('folder')+'<b>Drop a folder or STL files here</b><br><small>One city per import · Up to 1 GB</small></div><div class="row importbtns"><button class="dark" id="chooseFolder">Choose folder</button><button class="secondary" id="chooseFiles">Select STL files</button></div><p>Add a hex color to any part, like terrain-6F5034.stl. Parts inside main-building replace main-building.stl. Cityform recognizes water.stl and skips boolean_cube.stl. Files stay on this device.</p>')
   $('#chooseFolder').onclick=()=>$('#folder').click()
   $('#chooseFiles').onclick=()=>$('#stls').click()
 }
-async function upload(files,folder){
-  files=files.filter(f=>/^[^.].*\.stl$/i.test(f.name)&&!/^(boolean_cube|frame)\.stl$/i.test(f.name))
-  if(!files.length)return dialog('No model found','<p>Choose a city STL or folder. The cutter and frame files are skipped automatically.</p>')
-  const dirs=new Set(files.map(f=>f.webkitRelativePath?.split('/').slice(0,-1).join('/')).filter(Boolean))
-  if(dirs.size>1)return dialog('Choose a single model folder','<p>There are STL files in several subfolders. Select one city model at a time.</p>')
-  const name=folder||[...dirs][0]?.split('/').pop()||files[0].name.slice(0,-4)
-  const meta=JSON.stringify({name,files:files.map(f=>({name:f.name,size:f.size}))})+'\n'
-  const body=new Blob([meta,...files])
+const isLandmarkFolder=name=>/^main[- _]+building$/i.test(name)
+function partStem(name){
+  const stem=name.slice(0,-4)
+  return stem.replace(/[-_ #]#?[a-f0-9]{6}$/i,'')||stem
+}
+async function upload(files,folder,subfolders=[]){
+  let parts=[]
+  for(const [i,file] of files.entries()){
+    if(!/^[^.].*\.stl$/i.test(file.name)||/^(boolean_cube|frame)$/i.test(partStem(file.name)))continue
+    const dirs=file.webkitRelativePath?.split('/').slice(0,-1)||[]
+    const root=folder||dirs[0]
+    const sub=subfolders[i]||dirs[1]
+    if(dirs.length>2||(sub&&!isLandmarkFolder(sub))){
+      return dialog('Choose a single model folder','<p>Keep city STLs at the top level. Only main-building can contain additional STL parts.</p>')
+    }
+    const landmark=isLandmarkFolder(root)||isLandmarkFolder(sub)
+    parts.push({file,root,landmark,name:(landmark?'main-building/':'')+file.name})
+  }
+  if(!parts.length)return dialog('No model found','<p>Choose a city STL or folder. The cutter and frame files are skipped automatically.</p>')
+  if(parts.some(p=>p.landmark))parts=parts.filter(p=>p.landmark||!isLandmarkFolder(partStem(p.name)))
+  const name=parts[0].root||partStem(parts[0].file.name)
+  const meta=JSON.stringify({name,files:parts.map(p=>({name:p.name,size:p.file.size}))})+'\n'
+  const body=new Blob([meta,...parts.map(p=>p.file)])
   if(body.size>1024**3)return dialog('Model too large','<p>Choose a set under 1 GB.</p>')
-  dialog('Importing model','<div class="row"><span class="spinner"></span>Reading '+files.length+' STL file(s)…</div>')
+  dialog('Importing model','<div class="row"><span class="spinner"></span>Reading '+parts.length+' STL file(s)…</div>')
   try{
     const m=await api('import',body)
     modal.close()
@@ -557,12 +617,17 @@ for(const id of ['#folder','#stls'])$(id).onchange=e=>{
   const files=Array.from(e.target.files);e.target.value=''
   if(files.length)upload(files)
 }
-async function entries(dir){
+async function entries(dir,subfolder=''){
   const reader=dir.createReader(),result=[]
   while(true){
     const batch=await new Promise((resolve,reject)=>reader.readEntries(resolve,reject))
     if(!batch.length)break
-    result.push(...batch.filter(e=>e.isFile&&/\.stl$/i.test(e.name)))
+    for(const entry of batch){
+      if(entry.isFile&&/\.stl$/i.test(entry.name))result.push({entry,subfolder})
+      if(entry.isDirectory&&!subfolder&&isLandmarkFolder(entry.name)){
+        result.push(...await entries(entry,entry.name))
+      }
+    }
   }
   return result
 }
@@ -579,8 +644,8 @@ window.ondrop=async e=>{
     if(items.some(i=>i.isDirectory)){
       if(items.length!==1)throw Error('Drop one model folder at a time.')
       const list=await entries(items[0])
-      const files=await Promise.all(list.map(f=>new Promise((resolve,reject)=>f.file(resolve,reject))))
-      await upload(files,items[0].name)
+      const files=await Promise.all(list.map(({entry})=>new Promise((resolve,reject)=>entry.file(resolve,reject))))
+      await upload(files,items[0].name,list.map(f=>f.subfolder))
     }else await upload([...e.dataTransfer.files])
   }catch(err){dialog('Import failed','<p>'+esc(err.message)+'</p>')}
 }
@@ -594,7 +659,7 @@ $('#rename').onclick=()=>{
   }
   input.onkeydown=e=>{if(e.key==='Enter')$('#save').click()}
 }
-$('#files').onclick=()=>dialog('Model parts',model.files.map(f=>'<div class="row"><b class="swatch" style="background:'+opts.colors[f.role]+'"></b><div>'+esc(f.name)+'<small>'+cfg.roles[f.role]+'</small></div><small>'+(f.size/1048576).toFixed(2)+' MB</small></div>').join(''))
+$('#files').onclick=()=>dialog('Model parts',model.files.map(f=>'<div class="row"><b class="swatch" style="background:'+fileColor(f)+'"></b><div>'+esc(f.name)+'<small>'+cfg.roles[f.role]+' · '+fileColor(f).toUpperCase()+'</small></div><small>'+(f.size/1048576).toFixed(2)+' MB</small></div>').join(''))
 $('#frame').onchange=e=>{opts.frame=e.target.checked;settings();invalidatePreviews()}
 $('#style').onchange=e=>{
   const style=e.target.value
@@ -619,6 +684,15 @@ $('#rearTile').onchange=$('#frontTile').onchange=()=>{
 $('#backing').onchange=e=>{opts.backing=e.target.value;settings();invalidatePreviews()}
 $('#palette').onchange=e=>{opts.colors={...cfg.palettes[e.target.value]};settings();invalidatePreviews()}
 $('#layers').onchange=e=>{opts.colors[e.target.dataset.role]=e.target.value;settings();invalidatePreviews()}
+$('#partList').onchange=e=>{
+  const name=e.target.dataset.part
+  const part=model.files.find(f=>f.name===name)
+  const overrides=opts.partColors??={}
+  if(e.target.value===(part.color||opts.colors[part.role]).toLowerCase())delete overrides[name]
+  else overrides[name]=e.target.value
+  settings();invalidatePreviews()
+}
+$('#resetParts').onclick=()=>{delete opts.partColors;settings();invalidatePreviews()}
 $('#colors').onclick=e=>{const b=e.target.closest('button');if(b){opts.background=cfg.backgrounds[b.title];background();invalidatePreviews()}}
 $('#colors').onchange=e=>{opts.background=e.target.value;background();invalidatePreviews()}
 $('#exposure').oninput=showExposure
@@ -632,8 +706,14 @@ $('#ratio').onchange=e=>{
   settings();invalidatePreviews()
 }
 $('#reset').onclick=()=>{previousFinish=null;opts=structuredClone(cfg.defaults);opts.ratio=preferredRatio||opts.ratio;look=opts.finishes[0];settings();ticks();useView(0);invalidatePreviews()}
-$('#all').onclick=()=>{opts.shots=opts.shots.length===cfg.shots.length?[]:[...cfg.defaults.shots];ticks()}
-$('#renderPreview').onclick=preview
+$('#all').onclick=()=>{
+  if(look!=='color'){
+    changeLook('color');finishes();summary()
+    return
+  }
+  opts.shots=opts.shots.length===cfg.shots.length?[]:[...cfg.defaults.shots]
+  ticks()
+}
 $('#render').onclick=render
 $('#minus').onclick=()=>setZoom(zoom-.25)
 $('#plus').onclick=()=>setZoom(zoom+.25)
@@ -655,8 +735,11 @@ $('#canvas').onlostpointercapture=()=>drag=null
 window.onkeydown=e=>{
   if(!model||modal.open||['SELECT','INPUT'].includes(e.target.tagName))return
   if(e.key==='Escape'&&stage.classList.contains('full'))$('#expand').click()
-  if(e.key==='ArrowLeft')useView(active-1)
-  if(e.key==='ArrowRight')useView(active+1)
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    const views=visibleViews(),step=e.key==='ArrowLeft'?-1:1
+    const next=(views.indexOf(cfg.shots[active])+step+views.length)%views.length
+    useView(cfg.shots.indexOf(views[next]))
+  }
 }
 async function init(){
   cfg=await api('config')
@@ -664,7 +747,7 @@ async function init(){
     const ratio=localStorage.getItem(ratioKey)
     if(cfg.ratios.includes(ratio))preferredRatio=ratio
   }catch{}
-  if(!cfg.finishes)throw Error('Cityform was updated. Close its Terminal window and open the launcher again.')
+  if(!cfg.viewLimits)throw Error('Cityform was updated. Close its Terminal window and open the launcher again.')
   $('#style').innerHTML=cfg.styles.map(k=>'<option>'+k+'</option>').join('')
   $('#palette').innerHTML=Object.keys(cfg.palettes).map(k=>'<option>'+k+'</option>').join('')+'<option disabled>Custom</option>'
   $('#colors').innerHTML=Object.entries(cfg.backgrounds).map(([name,c])=>'<button title="'+name+'" aria-label="'+name+'" style="background:'+c+'"></button>').join('')+'<label title="Custom background">'+icon('plus')+'<input type="color" id="custom" aria-label="Custom background"></label>'
